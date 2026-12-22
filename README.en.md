@@ -254,6 +254,8 @@ actions:
         {% endfor %}
 ```
 
+Only administrators can run the action directly. Automations are not affected.
+
 Fields of the summary: `server`, `packages_updated`, `containers_updated`,
 `images_pruned`, `services_restarted`, `reboot_required`, `rebooted`, `error`.
 

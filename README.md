@@ -261,6 +261,9 @@ actions:
         {% endfor %}
 ```
 
+Nur Administratoren können die Aktion direkt ausführen. Automationen sind davon
+nicht betroffen.
+
 Felder der Zusammenfassung: `server`, `packages_updated`,
 `containers_updated`, `images_pruned`, `services_restarted`,
 `reboot_required`, `rebooted`, `error`.
