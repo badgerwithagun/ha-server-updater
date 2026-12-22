@@ -40,20 +40,66 @@ def reconfigure_input(**changes) -> dict:
     return data
 
 
-async def test_user_flow_pins_host_key(hass, servers) -> None:
-    fake = servers["web"] = FakeServer()
+async def start_user_flow(hass) -> dict:
+    """Submit the add-server form once, up to the host key confirmation."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    return await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+
+
+async def test_user_flow_confirms_and_pins_host_key(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    # Would be reported as invalid_auth if the password were sent.
+    fake.login_password = "other"
+    result = await start_user_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "host_key_unconfirmed"}
+    assert result["description_placeholders"]["fingerprint"] == host_key_fingerprint(
+        public_key(fake.host_key)
+    )
+    assert "accept_new_host_key" in result["data_schema"].schema
+
+    # Submitting again without ticking the box doesn't send it either.
     result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["errors"] == {"base": "host_key_unconfirmed"}
+    assert fake.commands == []
+
+    fake.login_password = "secret"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST_KEY] == public_key(fake.host_key)
+    assert "accept_new_host_key" not in result["data"]
     assert result["result"].unique_id == "web:22:ha"
+
+
+async def test_user_flow_rejects_key_swapped_after_confirmation(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    result = await start_user_flow(hass)
+    fake.host_key = new_host_key()
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
+    )
+    assert result["errors"] == {"base": "host_key_changed"}
+    assert result["description_placeholders"]["fingerprint"] == host_key_fingerprint(
+        public_key(fake.host_key)
+    )
+    assert fake.commands == []
+
+
+async def test_user_flow_unreachable(hass, servers) -> None:
+    result = await start_user_flow(hass)
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert result["description_placeholders"]["error"] == "Timed out connecting to web:22"
 
 
 async def test_user_flow_invalid_auth(hass, servers) -> None:
     fake = servers["web"] = FakeServer()
     fake.login_password = "other"
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    result = await start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
 

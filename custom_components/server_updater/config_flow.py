@@ -81,8 +81,8 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
     corrected and resubmitted in place, instead of forcing the user through
     a multi-step wizard with no way back.
 
-    The server's SSH host key is pinned on first contact. When reconfiguring
-    or reauthenticating, a changed host key is never accepted silently: its
+    The server's SSH host key is pinned when the server is added. Neither
+    that first key nor a changed one is ever accepted silently: its
     fingerprint is shown (fetched without sending any credentials) and must
     be confirmed explicitly.
     """
@@ -103,7 +103,10 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         description_placeholders: dict[str, str] = {}
 
         if user_input is not None:
-            self._data.update(user_input)
+            accept_new = bool(user_input.get(CONF_ACCEPT_HOST_KEY))
+            self._data.update(
+                {k: v for k, v in user_input.items() if k != CONF_ACCEPT_HOST_KEY}
+            )
             self._data[CONF_PORT] = int(self._data[CONF_PORT])
             if not self._has_auth(self._data):
                 errors["base"] = "auth_required"
@@ -111,7 +114,7 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(self._unique_id(self._data))
                 self._abort_if_unique_id_configured()
                 errors, description_placeholders = await self._async_validate(
-                    self._data, pinned_host_key=None, accept_new=False
+                    self._data, pinned_host_key=None, accept_new=accept_new
                 )
             if not errors:
                 return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
@@ -129,6 +132,7 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             {
                 **self._connection_fields(data),
                 **self._credential_fields(data),
+                **self._accept_field(),
             }
         )
 
@@ -310,7 +314,7 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         }
 
     def _accept_field(self) -> dict:
-        """Confirmation checkbox, only once a changed host key was shown."""
+        """Confirmation checkbox, only once a host key was shown."""
         if self._offered_host_key is None:
             return {}
         return {vol.Optional(CONF_ACCEPT_HOST_KEY, default=False): BooleanSelector()}
@@ -323,9 +327,9 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> tuple[dict[str, str], dict[str, str]]:
         """Test the connection; on success the host key to pin is put into data.
 
-        pinned_host_key None means first contact: any host key is accepted.
-        Otherwise a different host key is only used if the user confirmed
-        exactly the key whose fingerprint was shown to them before.
+        A host key other than pinned_host_key (None: first contact) is only
+        used if the user confirmed exactly the key whose fingerprint was shown
+        to them before. Until then no credentials are sent.
         """
         # Not loaded yet when the first server is added.
         await async_load_integrations(self.hass, {DOMAIN})
@@ -335,24 +339,16 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         host_key = pinned_host_key
         if accept_new and self._offered_host_key:
             host_key = self._offered_host_key
+        if host_key is None:
+            return await self._async_offer_host_key(data, "host_key_unconfirmed")
 
         conn = self._build_connection(data, host_key)
         try:
             async with conn:
                 await conn.async_test_connection()
         except ServerHostKeyError as err:
-            try:
-                offered = await async_fetch_host_key(data[CONF_HOST], data[CONF_PORT])
-                fingerprint = host_key_fingerprint(offered)
-            except (ServerUpdaterError, ValueError) as fetch_err:
-                _LOGGER.warning("Couldn't fetch the host key: %s", fetch_err)
-                errors["base"] = "cannot_connect"
-                placeholders["error"] = async_error_text(self.hass, err)
-                return errors, placeholders
-            self._offered_host_key = offered
-            errors["base"] = "host_key_changed"
-            placeholders["fingerprint"] = fingerprint
-            return errors, placeholders
+            _LOGGER.warning("Host key rejected: %s", err)
+            return await self._async_offer_host_key(data, "host_key_changed")
         except ServerAuthError as err:
             _LOGGER.warning("Login failed: %s", err)
             errors["base"] = "invalid_auth"
@@ -367,6 +363,19 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         if conn.server_host_key:
             data[CONF_HOST_KEY] = conn.server_host_key
         return errors, placeholders
+
+    async def _async_offer_host_key(
+        self, data: Mapping[str, Any], error: str
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """Fetch the server's host key and ask the user to confirm its fingerprint."""
+        try:
+            offered = await async_fetch_host_key(data[CONF_HOST], data[CONF_PORT])
+            fingerprint = host_key_fingerprint(offered)
+        except (ServerUpdaterError, ValueError) as err:
+            _LOGGER.warning("Couldn't fetch the host key: %s", err)
+            return {"base": "cannot_connect"}, {"error": async_error_text(self.hass, err)}
+        self._offered_host_key = offered
+        return {"base": error}, {"fingerprint": fingerprint}
 
     @staticmethod
     def _build_connection(data: Mapping[str, Any], host_key: str | None) -> ServerConnection:

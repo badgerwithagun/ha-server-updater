@@ -447,9 +447,9 @@ Anmeldedaten direkt korrigieren lassen.
 
 ### SSH-Hostschlüssel
 
-Beim ersten Verbinden merkt sich die Integration den SSH-Hostschlüssel des
-Servers (Trust on first use, bestehende Einträge beim ersten Abruf nach dem
-Update auf 0.7.0). Danach wird jede Verbindung abgelehnt, deren Hostschlüssel
+Beim Hinzufügen eines Servers zeigt die Integration den Fingerabdruck seines
+SSH-Hostschlüssels an und speichert ihn erst nach Bestätigung (Einträge aus
+Versionen vor 0.7.0 übernehmen ihn beim ersten Abruf). Danach wird jede Verbindung abgelehnt, deren Hostschlüssel
 abweicht – **bevor** Passwörter übertragen werden. Das schützt vor
 Man-in-the-Middle-Angriffen und davor, Zugangsdaten an einen falschen Rechner
 zu schicken, wenn eine IP neu vergeben wurde.
@@ -517,7 +517,7 @@ passwortlosen Root-Zugriff, statt vollen Sudo-Zugriff.
 - Zugangsdaten werden von Home Assistant wie üblich in der Konfigurations-
   datenbank gespeichert. Beim Neu-Konfigurieren werden gespeicherte
   Passwörter/Schlüssel nicht an die Oberfläche zurückgegeben.
-- Der SSH-Hostschlüssel wird beim ersten Verbinden gespeichert und danach
+- Der SSH-Hostschlüssel wird beim Hinzufügen bestätigt, gespeichert und danach
   geprüft (siehe [SSH-Hostschlüssel](#ssh-hostschlüssel)). Es werden nur die
   in der Integration hinterlegten Zugangsdaten verwendet – keine Schlüssel,
   kein SSH-Agent und keine `~/.ssh/config` des Home-Assistant-Hosts.

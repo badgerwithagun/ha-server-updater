@@ -13,7 +13,8 @@
           "private_key": "Private SSH key (optional if a password is used)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
-          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
+          "accept_new_host_key": "Trust this host key (fingerprint verified)"
         }
       },
       "reconfigure": {
@@ -50,6 +51,7 @@
       "cannot_connect": "Failed to connect: {error}",
       "auth_required": "Please provide either a password or a private key.",
       "invalid_auth": "Login rejected: {error}",
+      "host_key_unconfirmed": "This server's SSH host key is not known yet. Fingerprint: {fingerprint}. No credentials have been sent. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust this host key\" and submit again.",
       "host_key_changed": "The server's SSH host key has changed. New fingerprint: {fingerprint}. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust the new host key\" and submit again.",
       "already_configured": "Another entry already uses this host, port and user."
     },

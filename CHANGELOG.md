@@ -6,6 +6,12 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Sicherheit
+
+- Beim Hinzufügen eines Servers wird der Fingerabdruck seines SSH-Hostschlüssels
+  angezeigt und muss bestätigt werden, bevor Zugangsdaten übertragen werden.
+  Bisher wurde der erste Schlüssel ungeprüft akzeptiert.
+
 ### Geändert
 
 - Fehlermeldungen, Benachrichtigungen, Neustart-Gründe und Versionshinweise

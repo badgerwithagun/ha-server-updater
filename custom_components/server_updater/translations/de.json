@@ -13,7 +13,8 @@
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)"
+          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
+          "accept_new_host_key": "Diesem Hostschlüssel vertrauen (Fingerabdruck geprüft)"
         }
       },
       "reconfigure": {
@@ -50,6 +51,7 @@
       "cannot_connect": "Verbindung fehlgeschlagen: {error}",
       "auth_required": "Bitte entweder ein Passwort oder einen privaten Schlüssel angeben.",
       "invalid_auth": "Anmeldung abgelehnt: {error}",
+      "host_key_unconfirmed": "Der SSH-Hostschlüssel dieses Servers ist noch nicht bekannt. Fingerabdruck: {fingerprint}. Es wurden noch keine Zugangsdaten übertragen. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. dem passenden Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Diesem Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
       "host_key_changed": "Der SSH-Hostschlüssel des Servers hat sich geändert. Neuer Fingerabdruck: {fingerprint}. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. passender Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Neuen Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
       "already_configured": "Ein anderer Eintrag nutzt bereits diesen Host, Port und Benutzer."
     },
