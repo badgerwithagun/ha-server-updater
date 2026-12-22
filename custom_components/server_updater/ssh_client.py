@@ -1044,7 +1044,8 @@ def _parse_needrestart(output: str) -> list[str]:
     return sorted(set(services))
 
 
-_KERNEL_FLAVOR_RE = re.compile(r"^\d+(?:\.\d+)*-[\d.]+-(?P<flavor>.+)$")
+# Version, then a build number (-25, -0.deb11.13) or a vendor suffix (+deb13, +rpt).
+_KERNEL_FLAVOR_RE = re.compile(r"^\d+(?:\.\d+)*(?:-\d[\w.]*|\+\w+)-(?P<flavor>.+)$")
 
 
 def _kernel_flavor(release: str) -> str | None:
@@ -1066,8 +1067,11 @@ def _newest_kernel(running: str, installed: list[str]) -> str:
 
     Only kernels of the same flavor are compared, so e.g. an additionally
     installed -cloud-amd64 kernel doesn't count as an update for -amd64.
+    Raspberry Pi OS installs kernels for several board generations at once.
     """
     flavor = _kernel_flavor(running)
+    if flavor is None:
+        return running  # can't tell which of the installed kernels it would boot
     candidates = [k for k in installed if _kernel_flavor(k) == flavor]
     return max([running, *candidates], key=_version_key)
 
