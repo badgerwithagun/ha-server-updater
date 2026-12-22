@@ -28,10 +28,23 @@ from .const import (
     SERVICE_RESTART_EXCLUDE_PATTERNS,
     SERVICE_RESTART_TIMEOUT,
     UPDATE_TIMEOUT,
+    UPGRADE_POLL_INTERVAL,
+    UPGRADE_RECONNECT_TIMEOUT,
+    UPGRADE_UNIT,
+    UPGRADE_UNIT_TIMEOUT,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+
+# Must match the sudoers entry in the READMEs. RemainAfterExit keeps a
+# successful unit around so its result can be read. KillMode as in Debian's own
+# apt-daily-upgrade.service: don't kill what package scripts started.
+_UPGRADE_COMMAND = (
+    f"systemd-run --quiet --unit={UPGRADE_UNIT} --property=RemainAfterExit=yes "
+    "--property=KillMode=process --setenv=DEBIAN_FRONTEND=noninteractive "
+    "apt-get -y -o Dpkg::Options::=--force-confold dist-upgrade"
+)
 
 _SERVICE_RESTART_EXCLUDE_RE = re.compile("|".join(SERVICE_RESTART_EXCLUDE_PATTERNS))
 
@@ -133,6 +146,14 @@ async def async_fetch_host_key(host: str, port: int) -> str:
 
 
 @dataclass
+class UpgradeResult:
+    """Outcome of a dist-upgrade."""
+
+    exit_status: int
+    stderr: str = ""
+
+
+@dataclass
 class UpgradablePackage:
     """One package with a pending upgrade, as reported by apt."""
 
@@ -174,6 +195,8 @@ class UpdateCheckResult:
     # Proxmox VE only: guests with "start at boot" that aren't running. None
     # if not a Proxmox VE host or the guest list couldn't be read.
     autostart_guests_stopped: list[ProxmoxGuest] | None = None
+    # An upgrade started earlier is running, or its result wasn't read yet.
+    upgrade_pending: bool = False
 
     @property
     def is_proxmox(self) -> bool:
@@ -352,6 +375,12 @@ class ServerConnection:
                 pass
             self._conn = None
 
+    def _abort(self) -> None:
+        """Drop a broken connection without waiting for the server."""
+        if self._conn is not None:
+            self._conn.abort()
+            self._conn = None
+
     async def _run(
         self,
         command: str,
@@ -466,6 +495,7 @@ class ServerConnection:
         )
 
         return UpdateCheckResult(
+            upgrade_pending=await self._async_upgrade_pending(),
             update_count=len(packages),
             packages=packages,
             reboot_required=reboot_required,
@@ -637,7 +667,108 @@ class ServerConnection:
                 error=str(update.stderr).strip(),
             )
 
-    async def _async_dist_upgrade(self) -> asyncssh.SSHCompletedProcess:
+    async def _async_dist_upgrade(self) -> UpgradeResult | asyncssh.SSHCompletedProcess:
+        """Run the upgrade as a systemd unit, so it survives a lost connection."""
+        try:
+            state = await self._async_upgrade_state()
+        except ServerCommandError:
+            state = None
+        if state != "running":
+            await self._async_clear_upgrade(state)
+            try:
+                start = await self._run(_UPGRADE_COMMAND, use_sudo=True)
+            except ServerCommandError as err:
+                # The unit may have been started before the connection was lost.
+                _LOGGER.info("Starting the upgrade on %s: %s", self._host, err)
+            else:
+                if start.exit_status != 0:
+                    _LOGGER.info(
+                        "Can't run the upgrade on %s with systemd-run (%s), running it "
+                        "in the SSH session",
+                        self._host,
+                        str(start.stderr).strip(),
+                    )
+                    return await self._async_dist_upgrade_in_session()
+        return await self.async_finish_upgrade()
+
+    async def async_finish_upgrade(self) -> UpgradeResult:
+        """Wait for the upgrade unit, reconnecting as needed, and return its result."""
+        now = asyncio.get_running_loop().time
+        started = now()
+        unreachable_since: float | None = None
+        while True:
+            try:
+                if self._conn is None:
+                    await self._connect()
+                state = await self._async_upgrade_state()
+            except ServerUpdaterError as err:
+                # Expected while the upgrade restarts the network, sshd or systemd.
+                if unreachable_since is None:
+                    unreachable_since = now()
+                    _LOGGER.info("Lost contact with %s during its upgrade: %s", self._host, err)
+                elif now() - unreachable_since > UPGRADE_RECONNECT_TIMEOUT:
+                    raise
+                self._abort()
+            else:
+                unreachable_since = None
+                if state != "running":
+                    break
+                if now() - started > UPGRADE_UNIT_TIMEOUT:
+                    raise ServerCommandError("upgrade_still_running", server=self._host)
+            await asyncio.sleep(UPGRADE_POLL_INTERVAL)
+
+        if state is None:
+            raise ServerCommandError("upgrade_interrupted", server=self._host)
+        output = ""
+        if state == "failed":
+            try:
+                log = await self._run(
+                    f"journalctl --unit={UPGRADE_UNIT} --lines=20 --output=cat --no-pager",
+                    use_sudo=True,
+                )
+                output = str(log.stdout or "").strip()
+            except ServerCommandError as err:
+                _LOGGER.warning("Couldn't read the upgrade log on %s: %s", self._host, err)
+        await self._async_clear_upgrade(state)
+        return UpgradeResult(1 if state == "failed" else 0, output)
+
+    async def _async_upgrade_state(self) -> str | None:
+        """Return "running", "done" or "failed", or None without an upgrade unit."""
+        result = await self._run(
+            f"systemctl show {UPGRADE_UNIT} --property=ActiveState,SubState"
+        )
+        if result.exit_status != 0:
+            raise ServerCommandError(
+                "command_failed", command="systemctl show", error=str(result.stderr).strip()
+            )
+        values = _parse_os_release(str(result.stdout or ""))
+        match values.get("ActiveState"), values.get("SubState"):
+            case "active", "exited":
+                return "done"
+            case "failed", _:
+                return "failed"
+            case ("inactive" | None), _:
+                return None
+        return "running"
+
+    async def _async_upgrade_pending(self) -> bool:
+        try:
+            return await self._async_upgrade_state() is not None
+        except ServerCommandError:
+            return False  # no systemd
+
+    async def _async_clear_upgrade(self, state: str | None) -> None:
+        """Remove a finished unit, whose name would block the next upgrade."""
+        if state is None:
+            return
+        action = "reset-failed" if state == "failed" else "stop"
+        try:
+            await self._run(f"systemctl {action} {UPGRADE_UNIT}", use_sudo=True)
+        except ServerCommandError as err:
+            _LOGGER.debug("systemctl %s on %s: %s", action, self._host, err)
+
+    async def _async_dist_upgrade_in_session(self) -> asyncssh.SSHCompletedProcess:
+        """Run the upgrade in the SSH session, for servers without systemd-run."""
         command = 'apt-get -y -o Dpkg::Options::="--force-confold" dist-upgrade'
         if not self._env_rejected:
             result = await self._run(

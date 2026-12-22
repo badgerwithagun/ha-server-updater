@@ -79,6 +79,12 @@ class FakeServer:
         self.failures: dict[str, tuple[int, str]] = {}
         # sudo refuses VAR=value assignments (restricted sudoers / sudo-rs).
         self.sudo_rejects_env = False
+        # Upgrades run as a systemd unit; False: no systemd-run.
+        self.systemd = True
+        self.unit: str | None = None  # "running", "done" or "failed"
+        self.unit_log = ""
+        # Unit states to report before the upgrade finishes; an exception is raised.
+        self.unit_progress: list[str | Exception] = []
         self.commands: list[str] = []
         # (command, env) for commands run with environment variables.
         self.env_commands: list[tuple[str, dict[str, str]]] = []
@@ -105,6 +111,8 @@ class FakeServer:
         self.commands.append(command)
         if use_sudo:
             self.sudo_commands.append(command)
+        if command.startswith("systemd-run "):
+            return self._systemd_run(command)
         for pattern, (status, stderr) in self.failures.items():
             if re.search(pattern, command):
                 return _result(status, "", stderr)
@@ -133,6 +141,10 @@ class FakeServer:
              lambda m: _ok("no" if self.needrestart is None else "yes")),
             (r"needrestart -b", self._needrestart),
             (r"systemctl restart (.+)", self._systemctl_restart),
+            (r"systemctl show server-updater-upgrade.service --property=ActiveState,SubState",
+             self._unit_show),
+            (r"systemctl (stop|reset-failed) server-updater-upgrade.service", self._unit_clear),
+            (r"journalctl --unit=server-updater-upgrade.service .+", lambda m: _ok(self.unit_log)),
             (r"hostname -s", lambda m: _ok("pve1")),
             (r"pvesh get /nodes/pve1/(qemu|lxc) --output-format json", self._pvesh_list),
             (r"pvesh get /nodes/pve1/(qemu|lxc)/(\d+)/config --output-format json", self._pvesh_config),
@@ -165,6 +177,39 @@ class FakeServer:
             self.reboot_required_file = True
             self.reboot_required_pkgs = ["libc6"]
         return _ok("done")
+
+    def _systemd_run(self, command):
+        if not self.systemd:
+            return _result(127, "", "systemd-run: command not found")
+        if self.unit:
+            return _result(1, "", "Failed to start transient service unit: Unit was already loaded")
+        for pattern, (_status, stderr) in self.failures.items():
+            if re.search(pattern, command):
+                self.unit, self.unit_log = "failed", stderr
+                return _ok()
+        self.unit = "done"
+        return self._dist_upgrade(None)
+
+    def _unit_show(self, m):
+        if not self.systemd:
+            return _result(127, "", "systemctl: command not found")
+        state = self.unit
+        if state and self.unit_progress:
+            state = self.unit_progress.pop(0)
+            if isinstance(state, Exception):
+                raise state
+        active, sub = {
+            None: ("inactive", "dead"),
+            "running": ("active", "running"),
+            "done": ("active", "exited"),
+            "failed": ("failed", "failed"),
+        }[state]
+        return _ok(f"ActiveState={active}\nSubState={sub}\n")
+
+    def _unit_clear(self, m):
+        assert (m.group(1) == "reset-failed") == (self.unit == "failed")
+        self.unit = None
+        return _ok()
 
     def _reboot(self, m):
         if self.reboot_ignored:

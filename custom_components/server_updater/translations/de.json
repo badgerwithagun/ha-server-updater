@@ -218,6 +218,12 @@
     "package_download_failed": {
       "message": "Paketquelle liefert einzelne Pakete nicht aus (vermutlich wird der Mirror gerade synchronisiert), auch nach erneutem apt-get update. Es wurde nichts installiert, bitte später erneut versuchen. Details: {error}"
     },
+    "upgrade_interrupted": {
+      "message": "Das Update auf {server} endete ohne Ergebnis, z. B. weil der Server neu gestartet wurde. Bitte den Server prüfen."
+    },
+    "upgrade_still_running": {
+      "message": "Das Update auf {server} läuft nach zwei Stunden noch. Es wurde nicht abgebrochen; bitte den Server prüfen."
+    },
     "docker_inspect_unreadable": {
       "message": "Antwort von 'docker inspect' nicht lesbar: {error}"
     },

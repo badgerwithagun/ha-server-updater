@@ -490,13 +490,22 @@ sudoers-Eintrag anlegen, z. B. via `visudo -f /etc/sudoers.d/ha-server-updater`:
 Cmnd_Alias HA_APT = /usr/bin/apt-get --version, \
     /usr/bin/apt-get update -qq, \
     /usr/bin/apt-get update -qq -o Acquire\:\:http\:\:No-Cache\=true, \
-    /usr/bin/apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade
+    /usr/bin/systemd-run --quiet --unit\=server-updater-upgrade.service --property\=RemainAfterExit\=yes --property\=KillMode\=process --setenv\=DEBIAN_FRONTEND\=noninteractive apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade, \
+    /usr/bin/systemctl stop server-updater-upgrade.service, \
+    /usr/bin/systemctl reset-failed server-updater-upgrade.service, \
+    /usr/bin/journalctl --unit\=server-updater-upgrade.service --lines\=20 --output\=cat --no-pager
 ha_updater ALL=(root) NOPASSWD: HA_APT, /usr/sbin/reboot ""
 ```
 
 `ha_updater` durch den in Home Assistant konfigurierten Benutzernamen
 ersetzen. Der SSH-Nutzer darf damit genau diese Befehle als root ausführen:
 Updates aus den eingerichteten Paketquellen installieren und neu starten.
+
+Updates laufen als systemd-Dienst `server-updater-upgrade.service`, damit ein
+Verbindungsabbruch sie nicht stört. Fehlt `systemd-run` oder das Recht dafür (z. B.
+bei einem sudoers-Eintrag aus einer älteren Version), laufen sie wie früher in der
+SSH-Sitzung. Dafür muss dieser Befehl erlaubt sein:
+`/usr/bin/apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade`
 
 **Wichtig:** `/usr/bin/apt-get` ohne Argumente freizugeben, entspricht vollem
 Root-Zugriff, denn über apt-Optionen oder eigene Pakete lassen sich beliebige
@@ -545,6 +554,11 @@ es wird keine dauerhafte Verbindung gehalten. Da Debian, Ubuntu und
 Proxmox VE alle auf `apt` basieren, kommt derselbe Befehlssatz
 (`apt list --upgradable`, `apt-get dist-upgrade`, `/var/run/reboot-required`)
 für alle drei Systeme zum Einsatz.
+
+Das Upgrade selbst läuft als systemd-Dienst auf dem Server weiter, wenn die
+Verbindung abbricht oder Home Assistant neu startet. Die Integration verbindet sich
+dann erneut (bis zu 15 Minuten lang) und meldet das Ergebnis. Auf dem Server zeigt
+`journalctl -u server-updater-upgrade` die Ausgabe.
 
 ## Troubleshooting
 

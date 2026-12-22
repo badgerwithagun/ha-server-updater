@@ -209,6 +209,24 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         else:
             await self.async_request_refresh()
 
+    async def async_finish_upgrade(self) -> None:
+        """Follow an upgrade that was running when Home Assistant stopped."""
+        err: ServerUpdaterError | None = None
+        async with self._async_busy():
+            try:
+                async with self.build_connection() as conn:
+                    result = await conn.async_finish_upgrade()
+                if result.exit_status != 0:
+                    err = ServerUpdaterError(
+                        "command_failed", command="apt-get dist-upgrade", error=result.stderr
+                    )
+            except ServerUpdaterError as caught:
+                err = caught
+        if err:
+            _LOGGER.error("Update of %s failed: %s", self.entry.title, err)
+        async_report(self.hass, self.entry, "update", err)
+        await self.async_request_refresh()
+
     async def async_reboot(self) -> None:
         """Reboot the server without installing updates first."""
         async with self._async_busy():
