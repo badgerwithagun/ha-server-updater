@@ -23,7 +23,11 @@ def test_kernel_flavor() -> None:
     assert _kernel_flavor("6.8.12-4-pve") == "pve"
     assert _kernel_flavor("6.1.0-25-cloud-amd64") == "cloud-amd64"
     assert _kernel_flavor("6.8.0-45-generic") == "generic"
-    assert _kernel_flavor("6.6.51+rpt-rpi-v8") is None
+    assert _kernel_flavor("6.6.51+rpt-rpi-v8") == "rpi-v8"
+    assert _kernel_flavor("6.12.57+deb13-amd64") == "amd64"
+    assert _kernel_flavor("6.12.57+deb13-cloud-amd64") == "cloud-amd64"
+    assert _kernel_flavor("5.10.0-0.deb10.16-amd64") == "amd64"
+    assert _kernel_flavor("6.1.21-v8+") is None
 
 
 def test_newest_kernel() -> None:
@@ -36,6 +40,12 @@ def test_newest_kernel() -> None:
     assert _newest_kernel("6.8.12-9-pve", ["6.8.12-4-pve"]) == "6.8.12-9-pve"
     # No kernels in /boot (e.g. Raspberry Pi): nothing to compare.
     assert _newest_kernel("6.6.51+rpt-rpi-v8", []) == "6.6.51+rpt-rpi-v8"
+    # Raspberry Pi OS (32-bit) with kernels for every board generation.
+    pi = ["6.18.65+rpt-rpi-v6", "6.18.65+rpt-rpi-v7", "6.18.65+rpt-rpi-v8"]
+    assert _newest_kernel("6.18.65+rpt-rpi-v7", pi) == "6.18.65+rpt-rpi-v7"
+    assert _newest_kernel("6.18.50+rpt-rpi-v7", pi) == "6.18.65+rpt-rpi-v7"
+    # Unknown naming: don't guess.
+    assert _newest_kernel("6.1.21-v7+", ["6.1.21-v7+", "6.1.21-v8+"]) == "6.1.21-v7+"
 
 
 def test_reboot_required_flags() -> None:
