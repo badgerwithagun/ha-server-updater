@@ -482,24 +482,32 @@ Sudo-Passwort-Feld leer lassen und stattdessen auf dem Server einen engen
 sudoers-Eintrag anlegen, z. B. via `visudo -f /etc/sudoers.d/ha-server-updater`:
 
 ```
-ha_updater ALL=(root) NOPASSWD: /usr/bin/apt-get, /usr/sbin/reboot
+Cmnd_Alias HA_APT = /usr/bin/apt-get --version, \
+    /usr/bin/apt-get update -qq, \
+    /usr/bin/apt-get update -qq -o Acquire\:\:http\:\:No-Cache\=true, \
+    /usr/bin/apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade
+ha_updater ALL=(root) NOPASSWD: HA_APT, /usr/sbin/reboot ""
 ```
+
+`ha_updater` durch den in Home Assistant konfigurierten Benutzernamen
+ersetzen. Der SSH-Nutzer darf damit genau diese Befehle als root ausführen:
+Updates aus den eingerichteten Paketquellen installieren und neu starten.
+
+**Wichtig:** `/usr/bin/apt-get` ohne Argumente freizugeben, entspricht vollem
+Root-Zugriff, denn über apt-Optionen oder eigene Pakete lassen sich beliebige
+Befehle ausführen.
 
 Je nach genutzten Funktionen zusätzlich:
 
 | Funktion | Befehl |
 |---|---|
-| Docker (Inventar, Installieren, Neustart/Start/Stop, Images aufräumen) | `/usr/bin/docker` |
-| Dienste mit veralteten Bibliotheken | `/usr/sbin/needrestart`, `/usr/bin/systemctl restart *` |
-| Proxmox VE: Autostart-Gäste prüfen | `/usr/bin/pvesh` |
+| Docker (Inventar, Installieren, Neustart/Start/Stop, Images aufräumen) | `/usr/bin/docker` (entspricht vollem Root-Zugriff) |
+| Dienste mit veralteten Bibliotheken | `/usr/sbin/needrestart -b`, `/usr/bin/systemctl restart *` |
+| Proxmox VE: Autostart-Gäste prüfen | `/usr/bin/pvesh get *` (nur lesend) |
 
-`docker` lässt sich alternativ über die Gruppe `docker` freigeben. Fehlt ein
-Recht, bleibt die jeweilige Funktion leer bzw. meldet einen Fehler; der Rest
-funktioniert weiter.
-
-`ha_updater` durch den in Home Assistant konfigurierten Benutzernamen
-ersetzen. So bekommt der SSH-Nutzer ausschließlich für `apt-get` und `reboot`
-passwortlosen Root-Zugriff, statt vollen Sudo-Zugriff.
+`docker` lässt sich alternativ über die Gruppe `docker` freigeben, was ebenfalls
+vollem Root-Zugriff entspricht. Fehlt ein Recht, bleibt die jeweilige Funktion
+leer bzw. meldet einen Fehler; der Rest funktioniert weiter.
 
 ## Voraussetzungen auf dem Zielserver
 
@@ -555,8 +563,8 @@ für alle drei Systeme zum Einsatz.
   die `.pub`-Datei), Format muss von den OpenSSH- bzw. PEM-Parsern von
   [asyncssh](https://asyncssh.readthedocs.io/) unterstützt werden
 - Bei aktivem Sudo: ohne hinterlegtes Sudo-Passwort muss auf dem Server ein
-  passender `NOPASSWD`-Sudoers-Eintrag existieren (siehe oben), sonst schlägt
-  der Sudo-Test in `async_test_connection` fehl
+  passender `NOPASSWD`-Sudoers-Eintrag existieren (siehe oben). Geprüft wird
+  mit `sudo -n apt-get --version`
 
 **`apt-get update` schlägt fehl / Paketliste wirkt veraltet**
 - Wird nur als Warnung geloggt, die Prüfung läuft mit der vorhandenen

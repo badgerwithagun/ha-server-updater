@@ -11,6 +11,15 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Beim Hinzufügen eines Servers wird der Fingerabdruck seines SSH-Hostschlüssels
   angezeigt und muss bestätigt werden, bevor Zugangsdaten übertragen werden.
   Bisher wurde der erste Schlüssel ungeprüft akzeptiert.
+- Der empfohlene sudoers-Eintrag erlaubt nur noch die tatsächlich genutzten
+  Befehle. Der bisherige gab `apt-get` mit beliebigen Optionen frei, was vollem
+  Root-Zugriff entspricht. Bestehende Einträge funktionieren weiter, sollten
+  aber ersetzt werden.
+
+### Behoben
+
+- Die Einrichtung schlug mit dem empfohlenen sudoers-Eintrag fehl, weil sie
+  `sudo true` ausführte. Geprüft wird jetzt mit `sudo apt-get --version`.
 
 ### Geändert
 

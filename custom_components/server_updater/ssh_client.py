@@ -384,7 +384,8 @@ class ServerConnection:
         os_name = await self._get_os_name()
 
         if self._use_sudo:
-            result = await self._run("true", use_sudo=True)
+            # Harmless, and allowed by sudo rules that only permit apt-get.
+            result = await self._run("apt-get --version", use_sudo=True)
             if result.exit_status != 0:
                 raise ServerConnectionError("sudo_check_failed")
 
