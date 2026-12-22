@@ -158,6 +158,28 @@ async def test_server_does_not_come_back(hass, servers, freezer) -> None:
     assert len(fake.commands_matching("apt list")) == count
 
 
+async def test_boot_time_jitter(hass, servers, freezer) -> None:
+    """The boot time is calculated: small differences are neither a reboot nor a new state."""
+    fake = FakeServer()
+    entry, _ = await setup_server(hass, servers, fake=fake)
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    before = hass.states.get("sensor.srv_last_boot").state
+    for jitter in (1, -2, 2):
+        fake.uptime_jitter = jitter
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get("sensor.srv_last_boot").state == before
+
+    # An ignored reboot isn't taken for a successful one because of it.
+    coordinator._boot_time_before_reboot = coordinator.data.boot_time
+    fake.uptime_jitter = 1
+    await coordinator.async_refresh()
+    assert coordinator.reboot_problem().translation_key == "boot_time_unchanged"
+    fake.btime += 3600
+    await coordinator.async_refresh()
+    assert coordinator.reboot_problem() is None
+
+
 async def test_reboot_ignored_is_detected_by_boot_time(hass, servers, freezer) -> None:
     fake = FakeServer()
     await setup_server(hass, servers, fake=fake)

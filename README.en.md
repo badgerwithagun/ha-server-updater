@@ -43,7 +43,7 @@ own device and entities.
 | `button.<server>_update_and_reboot` | button | As above, then reboots the server |
 | `button.<server>_reboot` | button | Reboots the server **without** installing updates first |
 | `binary_sensor.<server>_reachable` | binary_sensor | Whether the last check reached the server over SSH. Stays available when the server is down (then "off"). Attribute: `rebooting` |
-| `sensor.<server>_last_boot` | sensor | Time of the last boot (from `/proc/stat`) |
+| `sensor.<server>_last_boot` | sensor | Time of the last boot; for an LXC container its own, not the host's |
 | `sensor.<server>_services_to_restart` | sensor | Only with `needrestart`: number of services using outdated libraries. Attributes: `services`, `excluded_services` |
 | `button.<server>_restart_services` | button | Only with `needrestart`: restarts those services (see below) |
 | `binary_sensor.<server>_autostart_guests_stopped` | binary_sensor | Proxmox VE only: on while guests with "Start at boot" are not running. Attribute: `guests` |
