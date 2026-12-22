@@ -30,6 +30,10 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- Paket-Updates laufen als systemd-Dienst und werden durch eine unterbrochene
+  SSH-Verbindung oder einen Neustart von Home Assistant nicht mehr abgebrochen.
+  Der empfohlene sudoers-Eintrag wurde dafür erweitert; ohne die neuen Rechte läuft
+  das Update wie bisher in der SSH-Sitzung.
 - Die Einrichtung schlug mit dem empfohlenen sudoers-Eintrag fehl, weil sie
   `sudo true` ausführte. Geprüft wird jetzt mit `sudo apt-get --version`.
 

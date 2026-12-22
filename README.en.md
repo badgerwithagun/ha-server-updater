@@ -473,13 +473,22 @@ server instead, e.g. with `visudo -f /etc/sudoers.d/ha-server-updater`:
 Cmnd_Alias HA_APT = /usr/bin/apt-get --version, \
     /usr/bin/apt-get update -qq, \
     /usr/bin/apt-get update -qq -o Acquire\:\:http\:\:No-Cache\=true, \
-    /usr/bin/apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade
+    /usr/bin/systemd-run --quiet --unit\=server-updater-upgrade.service --property\=RemainAfterExit\=yes --property\=KillMode\=process --setenv\=DEBIAN_FRONTEND\=noninteractive apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade, \
+    /usr/bin/systemctl stop server-updater-upgrade.service, \
+    /usr/bin/systemctl reset-failed server-updater-upgrade.service, \
+    /usr/bin/journalctl --unit\=server-updater-upgrade.service --lines\=20 --output\=cat --no-pager
 ha_updater ALL=(root) NOPASSWD: HA_APT, /usr/sbin/reboot ""
 ```
 
 Replace `ha_updater` with the username configured in Home Assistant. The SSH user
 can then run exactly these commands as root: install updates from the configured
 package sources, and reboot.
+
+Upgrades run as the systemd service `server-updater-upgrade.service`, so a dropped
+connection doesn't disturb them. If `systemd-run` or the permission for it is missing
+(e.g. with a sudoers entry from an older version), they run in the SSH session as
+before. That needs this command to be allowed:
+`/usr/bin/apt-get -y -o Dpkg\:\:Options\:\:\=--force-confold dist-upgrade`
 
 **Important:** allowing `/usr/bin/apt-get` without arguments is equivalent to full
 root access, because apt options or a package of your own can run any command.
@@ -527,6 +536,11 @@ over SSH ([asyncssh](https://asyncssh.readthedocs.io/)); it doesn't keep a
 permanent connection. Since Debian, Ubuntu and Proxmox VE are all based on
 `apt`, the same commands are used for all three (`apt list --upgradable`,
 `apt-get dist-upgrade`, `/var/run/reboot-required`).
+
+The upgrade itself is a systemd service on the server, which keeps running if the
+connection drops or Home Assistant restarts. The integration then reconnects (for up
+to 15 minutes) and reports the result. On the server, `journalctl -u
+server-updater-upgrade` shows the output.
 
 ## Troubleshooting
 

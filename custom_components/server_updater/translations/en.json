@@ -234,6 +234,12 @@
     "package_download_failed": {
       "message": "The package source doesn't serve some packages (the mirror is probably being synchronized), even after another apt-get update. Nothing was installed, please try again later. Details: {error}"
     },
+    "upgrade_interrupted": {
+      "message": "The upgrade on {server} ended without a result, e.g. because the server restarted. Please check the server."
+    },
+    "upgrade_still_running": {
+      "message": "The upgrade on {server} is still running after two hours. It has not been stopped; please check the server."
+    },
     "docker_inspect_unreadable": {
       "message": "The response of 'docker inspect' is unreadable: {error}"
     },

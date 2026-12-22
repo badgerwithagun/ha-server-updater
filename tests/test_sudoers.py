@@ -29,11 +29,12 @@ def _documented_apt_commands(readme: str) -> set[tuple[str, ...]]:
 @pytest.mark.parametrize("readme", ["README.md", "README.en.md"])
 async def test_readme_rule_matches_commands(servers, readme) -> None:
     fake = servers["h"] = FakeServer()
-    # Also triggers the retry that bypasses HTTP caches.
-    fake.failures["dist-upgrade"] = (100, "E: Unable to fetch some archives")
     conn = ServerConnection("h", 22, "u")
     await conn.async_test_connection()
     await conn.async_check_updates()
+    await conn.async_apply_updates()
+    # Also triggers the retry that bypasses HTTP caches.
+    fake.failures["dist-upgrade"] = (100, "E: Unable to fetch some archives")
     with patch("custom_components.server_updater.ssh_client.APT_FETCH_RETRY_DELAY", 0):
         try:
             await conn.async_apply_updates()

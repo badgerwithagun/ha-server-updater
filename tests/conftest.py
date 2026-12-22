@@ -55,7 +55,8 @@ def patch_ssh(servers, registry):
         if server.login_password is not None and password != server.login_password:
             raise asyncssh.PermissionDenied("Permission denied")
         return SimpleNamespace(
-            get_server_host_key=lambda: server.host_key.convert_to_public()
+            get_server_host_key=lambda: server.host_key.convert_to_public(),
+            abort=lambda: None,
         )
 
     async def _get_server_host_key(host, port, **kwargs):
@@ -78,6 +79,7 @@ def patch_ssh(servers, registry):
         patch("asyncssh.get_server_host_key", _get_server_host_key),
         patch.object(ServerConnection, "close", _close),
         patch.object(ServerConnection, "_run", _run),
+        patch("custom_components.server_updater.ssh_client.UPGRADE_POLL_INTERVAL", 0),
         patch(
             "custom_components.server_updater.docker_coordinator.async_check_for_update",
             _check,

@@ -44,6 +44,12 @@ REBOOT_WATCH_TIMEOUT = 900
 CONTAINER_RESTART_TIMEOUT = 180
 NEEDRESTART_TIMEOUT = 120
 SERVICE_RESTART_TIMEOUT = 300
+# Upgrades run as this transient systemd unit, independent of the SSH session.
+UPGRADE_UNIT = "server-updater-upgrade.service"
+UPGRADE_POLL_INTERVAL = 5
+# How long the server may be unreachable during an upgrade.
+UPGRADE_RECONNECT_TIMEOUT = 900
+UPGRADE_UNIT_TIMEOUT = 7200
 # Wait before retrying a dist-upgrade whose package downloads failed, giving
 # a mirror that is mid-sync a moment to catch up.
 APT_FETCH_RETRY_DELAY = 30

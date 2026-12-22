@@ -83,6 +83,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if coordinator.data.upgrade_pending:
+        entry.async_create_background_task(
+            hass, coordinator.async_finish_upgrade(), f"{DOMAIN}_finish_upgrade"
+        )
     return True
 
 
