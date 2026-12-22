@@ -18,6 +18,9 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - `server_updater.run_maintenance` können nur noch Administratoren direkt
   ausführen. Bisher konnte jeder Benutzer damit alle Server aktualisieren und
   neu starten. Automationen funktionieren unverändert.
+- Weiterleitungen von Container-Registries werden nur noch über HTTPS verfolgt.
+  Bisher konnte eine Registry Home Assistant auf unverschlüsselte, z. B. interne
+  Adressen weiterleiten.
 
 ### Behoben
 
