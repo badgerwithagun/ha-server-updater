@@ -29,6 +29,12 @@ def test_translations_match_english(file) -> None:
     assert fields(_messages(file)) == fields(_messages("translations/en.json"))
 
 
+@pytest.mark.parametrize("file", ["strings.json", "translations/de.json", "translations/en.json"])
+def test_no_apostrophe_next_to_placeholder(file) -> None:
+    """The frontend's message format takes '{x}' literally and shows "{x}"."""
+    assert not re.findall(r"'[{}]", (COMPONENT / file).read_text(encoding="utf-8"))
+
+
 def test_every_text_exists() -> None:
     source = "\n".join(path.read_text(encoding="utf-8") for path in COMPONENT.glob("*.py"))
     used = set(
