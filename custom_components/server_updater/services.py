@@ -20,7 +20,11 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 
@@ -61,6 +65,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's actions."""
 
     async def _async_run_maintenance(call: ServiceCall) -> ServiceResponse:
+        # Not async_register_admin_service: before 2025.6 it can't return responses.
+        # Automations have no user and stay allowed.
+        if call.context.user_id:
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if user is None or not user.is_admin:
+                raise Unauthorized(context=call.context)
         entry_ids = _resolve_entry_ids(hass, call.data.get(ATTR_SERVERS))
         results = [
             await _async_maintain(hass, entry_id, call.data) for entry_id in entry_ids

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 from homeassistant.const import STATE_OFF
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import Context
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import async_capture_events
 
@@ -228,3 +229,35 @@ async def test_update_works_when_sudo_rejects_env(hass, servers) -> None:
     assert fake.upgradable == []
     assert len(fake.commands_matching(r"dist-upgrade")) == 1
     assert f"{DOMAIN}_{entry.entry_id}_update" not in notifications(hass)
+
+
+async def test_maintenance_requires_admin(
+    hass, servers, hass_admin_user, hass_read_only_user
+) -> None:
+    fake = FakeServer()
+    fake.add_upgrade("openssl")
+    await setup_server(hass, servers, fake=fake)
+    before = list(fake.commands)
+
+    async def run(context: Context) -> None:
+        await hass.services.async_call(
+            DOMAIN, "run_maintenance", {"reboot": "always"}, blocking=True, context=context
+        )
+
+    for user_id in (hass_read_only_user.id, "deleted-user"):
+        with pytest.raises(Unauthorized):
+            await run(Context(user_id=user_id))
+    assert fake.commands == before
+
+    await run(Context(user_id=hass_admin_user.id))
+    assert "reboot" in fake.sudo_commands
+
+
+async def test_maintenance_from_automation(hass, servers) -> None:
+    """An automation's context has no user."""
+    fake = FakeServer()
+    await setup_server(hass, servers, fake=fake)
+    await hass.services.async_call(
+        DOMAIN, "run_maintenance", {"reboot": "always"}, blocking=True, context=Context()
+    )
+    assert "reboot" in fake.sudo_commands

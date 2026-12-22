@@ -15,6 +15,9 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   Befehle. Der bisherige gab `apt-get` mit beliebigen Optionen frei, was vollem
   Root-Zugriff entspricht. Bestehende Einträge funktionieren weiter, sollten
   aber ersetzt werden.
+- `server_updater.run_maintenance` können nur noch Administratoren direkt
+  ausführen. Bisher konnte jeder Benutzer damit alle Server aktualisieren und
+  neu starten. Automationen funktionieren unverändert.
 
 ### Behoben
 
