@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import aiohttp
+from yarl import URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +37,9 @@ MANIFEST_ACCEPT_HEADERS = ", ".join(
 _WWW_AUTHENTICATE_RE = re.compile(
     r'Bearer\s+realm="(?P<realm>[^"]+)"(?:,\s*service="(?P<service>[^"]+)")?'
 )
+
+
+MAX_REDIRECTS = 5
 
 
 class RegistryError(Exception):
@@ -85,14 +91,58 @@ def parse_image_reference(ref: str) -> ImageReference:
     return ImageReference(registry=registry, repository=repository, tag=tag, digest=digest)
 
 
+@asynccontextmanager
+async def _async_get(
+    session: aiohttp.ClientSession,
+    url: str,
+    timeout: int,
+    params: Mapping[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> AsyncIterator[aiohttp.ClientResponse]:
+    """GET a URL, following redirects only over HTTPS.
+
+    URLs come from image references and registry responses. Without this, a
+    registry could point Home Assistant at plain-HTTP (e.g. internal) URLs.
+    """
+    try:
+        target = URL(url)
+    except ValueError as err:
+        raise RegistryError(f"Invalid URL {url}") from err
+    headers = dict(headers or {})
+    for _ in range(MAX_REDIRECTS + 1):
+        if target.scheme != "https":
+            raise RegistryError(f"Refusing non-HTTPS URL {target}")
+        async with session.get(
+            target,
+            params=params,
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=timeout),
+            allow_redirects=False,
+        ) as resp:
+            location = resp.headers.get("Location")
+            if resp.status not in (301, 302, 303, 307, 308) or not location:
+                yield resp
+                return
+        try:
+            redirect = target.join(URL(location))
+            same_origin = redirect.origin() == target.origin()
+        except ValueError as err:
+            raise RegistryError(f"Invalid redirect from {target}: {location}") from err
+        if not same_origin:
+            # The token is only meant for the registry that asked for it.
+            headers = {k: v for k, v in headers.items() if k != "Authorization"}
+        # The redirect's URL already contains the query it needs.
+        target, params = redirect, None
+    raise RegistryError(f"Too many redirects from {url}")
+
+
 async def _async_get_bearer_token(
     session: aiohttp.ClientSession, realm: str, service: str | None, repository: str, timeout: int
 ) -> str:
     params = {"scope": f"repository:{repository}:pull"}
     if service:
         params["service"] = service
-    client_timeout = aiohttp.ClientTimeout(total=timeout)
-    async with session.get(realm, params=params, timeout=client_timeout) as resp:
+    async with _async_get(session, realm, timeout, params=params) as resp:
         if resp.status != 200:
             raise RegistryError(f"Token request to {realm} failed ({resp.status})")
         data = await resp.json()
@@ -129,8 +179,7 @@ async def async_get_remote_digest(
         headers["Authorization"] = f"Bearer {token}"
 
     manifest_url = f"https://{api_host}/v2/{image.repository}/manifests/{image.tag}"
-    client_timeout = aiohttp.ClientTimeout(total=timeout)
-    async with session.get(manifest_url, headers=headers, timeout=client_timeout) as resp:
+    async with _async_get(session, manifest_url, timeout, headers=headers) as resp:
         if resp.status != 200:
             raise RegistryError(
                 f"Manifest request for {image.repository}:{image.tag} failed "
@@ -149,8 +198,7 @@ async def async_get_remote_digest(
 async def _async_discover_auth(
     session: aiohttp.ClientSession, api_host: str, timeout: int
 ) -> tuple[str | None, str | None]:
-    client_timeout = aiohttp.ClientTimeout(total=timeout)
-    async with session.get(f"https://{api_host}/v2/", timeout=client_timeout) as resp:
+    async with _async_get(session, f"https://{api_host}/v2/", timeout) as resp:
         if resp.status == 200:
             return None, None
         if resp.status != 401:
@@ -160,13 +208,7 @@ async def _async_discover_auth(
     match = _WWW_AUTHENTICATE_RE.search(challenge)
     if not match:
         raise RegistryError(f"Couldn't parse the auth challenge from {api_host}")
-    realm = match.group("realm")
-    # The realm comes from the registry's response; only follow it over
-    # HTTPS so a registry can't point Home Assistant at plain-HTTP (e.g.
-    # internal) URLs.
-    if not realm.lower().startswith("https://"):
-        raise RegistryError(f"Auth endpoint of {api_host} is not HTTPS: {realm}")
-    return realm, match.group("service")
+    return match.group("realm"), match.group("service")
 
 
 async def async_check_for_update(
