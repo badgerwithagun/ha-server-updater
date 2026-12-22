@@ -25,6 +25,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from .const import (
     CONF_HOST_KEY,
     CONF_PRIVATE_KEY,
+    CONF_PRIVATE_KEY_FILE,
     CONF_PRIVATE_KEY_PASSPHRASE,
     CONF_REFRESH_APT_CACHE,
     CONF_SUDO_PASSWORD,
@@ -85,12 +86,14 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
 
     def build_connection(self) -> ServerConnection:
         data = self.entry.data
+        key_file = data.get(CONF_PRIVATE_KEY_FILE)
         return ServerConnection(
             host=data[CONF_HOST],
             port=data.get(CONF_PORT, 22),
             username=data[CONF_USERNAME],
             password=data.get(CONF_PASSWORD),
             private_key=data.get(CONF_PRIVATE_KEY),
+            private_key_file=self.hass.config.path(key_file) if key_file else None,
             private_key_passphrase=data.get(CONF_PRIVATE_KEY_PASSPHRASE),
             use_sudo=data.get(CONF_USE_SUDO, DEFAULT_USE_SUDO),
             sudo_password=data.get(CONF_SUDO_PASSWORD),

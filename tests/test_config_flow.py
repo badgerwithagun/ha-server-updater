@@ -1,6 +1,10 @@
 """Config flow: adding a server, reconfiguring it, reauthentication and host key pinning."""
 from __future__ import annotations
 
+from pathlib import Path
+
+import asyncssh
+import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -267,3 +271,72 @@ async def test_reconfigure_duplicate_and_unreachable(hass, servers) -> None:
     )
     assert result["errors"] == {"base": "cannot_connect"}
     assert entry.data["host"] == "srv"
+
+
+def _write_key(hass, name: str) -> None:
+    Path(hass.config.path(name)).write_bytes(
+        asyncssh.generate_private_key("ssh-ed25519").export_private_key()
+    )
+
+
+@pytest.fixture
+def config_dir(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+
+
+async def test_key_file_is_not_stored(hass, servers, config_dir) -> None:
+    servers["web"] = FakeServer()
+    _write_key(hass, "id")
+    user_input = {**USER_INPUT, "password": "", "private_key_file": "id"}
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    for accept in ({}, {"accept_new_host_key": True}):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**user_input, **accept}
+        )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].state is ConfigEntryState.LOADED
+    assert result["data"]["private_key_file"] == "id"
+    assert result["data"]["private_key"] == ""
+
+
+async def test_key_and_key_file_are_exclusive(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "private_key": "key", "private_key_file": "id"}
+    )
+    assert result["errors"] == {"base": "key_and_key_file"}
+    # Emptying the pasted key (the frontend then leaves the field out) resolves it.
+    remaining = {k: v for k, v in USER_INPUT.items() if k != "private_key"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**remaining, "private_key_file": "id"}
+    )
+    assert result["errors"] == {"base": "host_key_unconfirmed"}
+    assert fake.commands == []
+
+
+async def test_reconfigure_switches_between_key_and_file(hass, servers, config_dir) -> None:
+    entry, _ = await setup_server(hass, servers)
+    pasted = asyncssh.generate_private_key("ssh-ed25519").export_private_key().decode()
+    _write_key(hass, "id")
+
+    async def reconfigure(**changes) -> None:
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], reconfigure_input(**changes)
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reconfigure_successful"
+
+    await reconfigure(private_key=pasted)
+    assert entry.data["private_key"] == pasted
+
+    # The pasted key must not stay behind in the storage.
+    await reconfigure(private_key_file="id")
+    assert "private_key" not in entry.data
+    assert entry.data["private_key_file"] == "id"
+
+    await reconfigure(private_key=pasted)
+    assert entry.data["private_key"] == pasted
+    assert entry.data["private_key_file"] == ""

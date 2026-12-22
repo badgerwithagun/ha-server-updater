@@ -11,10 +11,14 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Private key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
           "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
           "accept_new_host_key": "Trust this host key (fingerprint verified)"
+        },
+        "data_description": {
+          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
         }
       },
       "reconfigure": {
@@ -27,10 +31,14 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Private key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
           "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
           "accept_new_host_key": "Trust the new host key (fingerprint verified)"
+        },
+        "data_description": {
+          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
         }
       },
       "reauth_confirm": {
@@ -40,20 +48,25 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Private key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
           "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
           "accept_new_host_key": "Trust the new host key (fingerprint verified)"
+        },
+        "data_description": {
+          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
         }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect: {error}",
-      "auth_required": "Please provide either a password or a private key.",
+      "auth_required": "Please provide a password, a private key or a private key file.",
       "invalid_auth": "Login rejected: {error}",
       "host_key_unconfirmed": "This server's SSH host key is not known yet. Fingerprint: {fingerprint}. No credentials have been sent. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust this host key\" and submit again.",
       "host_key_changed": "The server's SSH host key has changed. New fingerprint: {fingerprint}. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust the new host key\" and submit again.",
-      "already_configured": "Another entry already uses this host, port and user."
+      "already_configured": "Another entry already uses this host, port and user.",
+      "key_and_key_file": "Please either paste a private key or give a key file, not both."
     },
     "abort": {
       "already_configured": "This server is already configured.",
@@ -193,6 +206,9 @@
     },
     "invalid_private_key": {
       "message": "Invalid private key ({error}). Please paste the entire contents of the private key file, including the -----BEGIN...-----/-----END...----- lines."
+    },
+    "key_file_unreadable": {
+      "message": "Couldn't read the private key file {path}: {error}"
     },
     "invalid_stored_host_key": {
       "message": "The stored host key for {host} is invalid ({error})"

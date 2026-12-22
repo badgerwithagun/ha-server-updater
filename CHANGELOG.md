@@ -6,6 +6,12 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Statt einen privaten Schlüssel einzufügen, kann der Pfad einer Schlüsseldatei auf
+  dem Home-Assistant-Server angegeben werden. Der Schlüssel wird dann nicht in Home
+  Assistant gespeichert.
+
 ### Sicherheit
 
 - Beim Hinzufügen eines Servers wird der Fingerabdruck seines SSH-Hostschlüssels

@@ -11,10 +11,14 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
+          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
           "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
           "accept_new_host_key": "Diesem Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+        },
+        "data_description": {
+          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
         }
       },
       "reconfigure": {
@@ -27,10 +31,14 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
+          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
           "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
           "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+        },
+        "data_description": {
+          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
         }
       },
       "reauth_confirm": {
@@ -40,20 +48,25 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
+          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
           "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
           "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+        },
+        "data_description": {
+          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
         }
       }
     },
     "error": {
       "cannot_connect": "Verbindung fehlgeschlagen: {error}",
-      "auth_required": "Bitte entweder ein Passwort oder einen privaten Schlüssel angeben.",
+      "auth_required": "Bitte ein Passwort, einen privaten Schlüssel oder eine Schlüsseldatei angeben.",
       "invalid_auth": "Anmeldung abgelehnt: {error}",
       "host_key_unconfirmed": "Der SSH-Hostschlüssel dieses Servers ist noch nicht bekannt. Fingerabdruck: {fingerprint}. Es wurden noch keine Zugangsdaten übertragen. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. dem passenden Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Diesem Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
       "host_key_changed": "Der SSH-Hostschlüssel des Servers hat sich geändert. Neuer Fingerabdruck: {fingerprint}. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. passender Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Neuen Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
-      "already_configured": "Ein anderer Eintrag nutzt bereits diesen Host, Port und Benutzer."
+      "already_configured": "Ein anderer Eintrag nutzt bereits diesen Host, Port und Benutzer.",
+      "key_and_key_file": "Bitte entweder einen privaten Schlüssel einfügen oder eine Schlüsseldatei angeben, nicht beides."
     },
     "abort": {
       "already_configured": "Dieser Server ist bereits konfiguriert.",
@@ -193,6 +206,9 @@
     },
     "invalid_private_key": {
       "message": "Ungültiger privater Schlüssel ({error}). Bitte den vollständigen Inhalt der privaten Schlüsseldatei einfügen, inklusive der -----BEGIN...-----/-----END...----- Zeilen."
+    },
+    "key_file_unreadable": {
+      "message": "Datei mit privatem Schlüssel {path} nicht lesbar: {error}"
     },
     "invalid_stored_host_key": {
       "message": "Gespeicherter Hostschlüssel für {host} ist ungültig ({error})"

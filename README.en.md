@@ -387,8 +387,8 @@ is on a single page, so if the connection test fails you can correct individual
 fields and submit again without starting over:
 
 - **Name, host/IP, SSH port, username**
-- **Password** and/or **private SSH key** (at least one of them is required; if
-  a key is given, it is preferred)
+- **Password** and/or **private SSH key**, pasted or as a file (at least one of them
+  is required; if a key is given, it is preferred)
 - **Sudo**: whether to run commands with `sudo` (usually needed for updates and
   reboots, except when logging in as `root`), and optionally a sudo password
 
@@ -405,6 +405,14 @@ PRIVATE KEY-----`. Don't use the `.pub` file, which is the public key. If the ke
 is protected by a passphrase, enter it in the "Key passphrase" field, otherwise
 leave that empty. The matching public key must already be in the target server's
 `~/.ssh/authorized_keys` for the given user.
+
+**Using a key file instead**: to keep the key out of Home Assistant's storage, put
+the private key file on the Home Assistant server and enter its path in the "Private
+key file" field, relative to the configuration folder (e.g. `ssh/id_ed25519` for
+`/config/ssh/id_ed25519`). It is read for every connection, so replacing the file is
+enough to change the key. Several servers can share one file. Only Home Assistant
+should be able to read it (`chmod 600`), and it must not be under `www`, which is
+public. A passphrase is still stored in Home Assistant.
 
 If the connection test fails, the form shows the specific error (e.g. timeout,
 wrong password, invalid key) and keeps all values already entered.
@@ -501,7 +509,9 @@ empty or reports an error; everything else keeps working.
 - A private SSH key with a passphrase is preferable to a password alone.
 - Keep the sudoers entry as narrow as possible (see above) instead of granting
   unrestricted `NOPASSWD: ALL`.
-- As usual, Home Assistant stores the credentials in its configuration storage.
+- As usual, Home Assistant stores the credentials unencrypted in its configuration
+  storage, which backups include. A private key file (see [Setup](#setup)) avoids
+  this for the key.
   When reconfiguring, stored passwords/keys are not sent back to the interface.
 - The SSH host key is confirmed when adding the server, stored, and checked from
   then on (see [SSH host key](#ssh-host-key)). Only the credentials entered in
