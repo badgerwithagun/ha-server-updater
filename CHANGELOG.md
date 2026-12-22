@@ -30,6 +30,8 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- LXC-Container: „Letzter Start“ zeigte den Start des Hosts, und ein erfolgreicher
+  Neustart wurde als fehlgeschlagen gemeldet. Jetzt zählt der Start des Containers.
 - Raspberry Pi OS und Debian 13: Kernel anderer Varianten (z. B. `rpi-v8` neben dem
   laufenden `rpi-v7`) lösen keinen dauerhaften Hinweis „Neustart erforderlich“ mehr aus.
 - Fehlermeldungen zu fehlgeschlagenen Befehlen zeigten `{command}` statt des Befehls.

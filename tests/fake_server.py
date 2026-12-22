@@ -58,6 +58,8 @@ class FakeServer:
         self.running_kernel = f"6.8.12-4-{flavor}"
         self.kernels = [self.running_kernel]
         self.btime = 1_700_000_000
+        # Seconds by which the calculated boot time is off.
+        self.uptime_jitter = 0
         self.needrestart: list[str] | None = None
         self.guests: list[FakeGuest] = []
         self.docker = False
@@ -136,7 +138,7 @@ class FakeServer:
              lambda m: _ok("\n".join(self.reboot_required_pkgs))),
             (r"uname -r && .*", lambda m: _ok("\n".join(
                 [self.running_kernel, *(f"/boot/vmlinuz-{k}" for k in self.kernels)]))),
-            (r"awk '/\^btime/ \{print \$2\}' /proc/stat", lambda m: _ok(str(self.btime))),
+            (r"cat /proc/uptime && date \+%s", self._uptime),
             (r"test -x /usr/sbin/needrestart && echo yes \|\| echo no",
              lambda m: _ok("no" if self.needrestart is None else "yes")),
             (r"needrestart -b", self._needrestart),
@@ -168,6 +170,10 @@ class FakeServer:
             for name, current, new in self.upgradable
         ]
         return _ok("\n".join(lines))
+
+    def _uptime(self, m):
+        now = self.btime + 5000 + self.uptime_jitter
+        return _ok(f"5000.42 19000.10\n{now}\n")
 
     def _dist_upgrade(self, m):
         self.upgradable.clear()

@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from .const import (
+    BOOT_TIME_TOLERANCE,
     CONF_HOST_KEY,
     CONF_PRIVATE_KEY,
     CONF_PRIVATE_KEY_FILE,
@@ -122,6 +123,13 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
             raise ConfigEntryAuthFailed(**_translation(err)) from err
         except ServerUpdaterError as err:
             raise UpdateFailed(**_translation(err)) from err
+        previous = self.data.boot_time if self.data else None
+        if (
+            previous is not None
+            and result.boot_time is not None
+            and abs(result.boot_time - previous) <= BOOT_TIME_TOLERANCE
+        ):
+            result.boot_time = previous
         self._async_update_reboot_issue(result)
         return result
 

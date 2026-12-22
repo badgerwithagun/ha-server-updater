@@ -43,7 +43,7 @@ Es lassen sich beliebig viele Server konfigurieren, jeder als eigener
 | `button.<server>_update_and_reboot` | button | Wie oben, anschließend Neustart des Servers |
 | `button.<server>_reboot` | button | Startet den Server neu, **ohne** vorher Updates einzuspielen |
 | `binary_sensor.<server>_reachable` | binary_sensor | Ob die letzte Abfrage den Server per SSH erreicht hat. Bleibt auch bei ausgefallenem Server verfügbar (dann „aus“). Attribut: `rebooting` |
-| `sensor.<server>_last_boot` | sensor | Zeitpunkt des letzten Starts (aus `/proc/stat`) |
+| `sensor.<server>_last_boot` | sensor | Zeitpunkt des letzten Starts; bei LXC-Containern der des Containers, nicht des Hosts |
 | `sensor.<server>_services_to_restart` | sensor | Nur mit `needrestart`: Anzahl Dienste mit veralteten Bibliotheken. Attribute: `services`, `excluded_services` |
 | `button.<server>_restart_services` | button | Nur mit `needrestart`: startet diese Dienste neu (siehe unten) |
 | `binary_sensor.<server>_autostart_guests_stopped` | binary_sensor | Nur Proxmox VE: an, solange Gäste mit „Beim Booten starten“ nicht laufen. Attribut: `guests` |

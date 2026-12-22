@@ -37,6 +37,8 @@ REBOOT_TIMEOUT = 20
 # After a reboot, wait before re-checking the server so the check doesn't
 # run against the still shutting-down (or not yet booted) system.
 REBOOT_REFRESH_DELAY = 180
+# Calculated boot times closer than this are the same boot.
+BOOT_TIME_TOLERANCE = 60
 # If the server isn't back (reachable, booted anew, autostart guests running)
 # at the first check, keep re-checking at this interval until the timeout.
 REBOOT_RETRY_INTERVAL = 60

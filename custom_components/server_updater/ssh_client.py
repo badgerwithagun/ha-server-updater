@@ -189,7 +189,7 @@ class UpdateCheckResult:
     newest_kernel: str | None = None
     os_name: str | None = None
     os_version: str | None = None
-    # Unix timestamp of the last boot (btime from /proc/stat).
+    # Unix timestamp of the last boot, may vary by a second or two between checks.
     boot_time: int | None = None
     # None if needrestart isn't installed.
     services_to_restart: list[str] | None = None
@@ -541,9 +541,14 @@ class ServerConnection:
         return running, _newest_kernel(running, installed)
 
     async def _get_boot_time(self) -> int | None:
-        result = await self._run("awk '/^btime/ {print $2}' /proc/stat")
+        """Return the last boot time, for containers the container's own.
+
+        btime in /proc/stat would be the host's boot time in an LXC container.
+        """
+        result = await self._run("cat /proc/uptime && date +%s")
         try:
-            return int(str(result.stdout or "").strip())
+            uptime, _idle, now = str(result.stdout or "").split()
+            return round(int(now) - float(uptime))
         except ValueError:
             return None
 
