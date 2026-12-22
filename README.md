@@ -406,8 +406,8 @@ fehlgeschlagenen Verbindungstest einzelne Felder korrigieren und erneut
 absenden lassen, ohne von vorne anfangen zu müssen:
 
 - **Name, Host/IP, SSH-Port, Benutzername**
-- **Passwort** und/oder **privater SSH-Schlüssel** (mindestens eines von
-  beiden ist erforderlich; ist ein Schlüssel angegeben, wird dieser
+- **Passwort** und/oder **privater SSH-Schlüssel**, eingefügt oder als Datei
+  (mindestens eines von beiden ist erforderlich; ist ein Schlüssel angegeben, wird dieser
   bevorzugt)
 - **Sudo**: Ob Befehle mit `sudo` ausgeführt werden sollen (für Updates und
   Reboot i. d. R. notwendig, außer beim Login als `root`), und optional ein
@@ -427,6 +427,15 @@ ist der öffentliche Schlüssel. Ist der Schlüssel mit einer Passphrase
 geschützt, diese im Feld "Passphrase" eintragen, sonst leer lassen. Der
 öffentliche Gegenpart muss bereits in `~/.ssh/authorized_keys` des
 Zielservers für den angegebenen Benutzer hinterlegt sein.
+
+**Stattdessen eine Schlüsseldatei verwenden**: Damit der Schlüssel nicht im Speicher
+von Home Assistant landet, die private Schlüsseldatei auf dem Home-Assistant-Server
+ablegen und ihren Pfad relativ zum Konfigurationsordner im Feld „Datei mit privatem
+Schlüssel“ eintragen (z. B. `ssh/id_ed25519` für `/config/ssh/id_ed25519`). Sie wird
+für jede Verbindung gelesen; um den Schlüssel zu wechseln, genügt es, die Datei zu
+ersetzen. Mehrere Server können dieselbe Datei verwenden. Nur Home Assistant sollte
+sie lesen können (`chmod 600`), und sie darf nicht unter `www` liegen, da dieser
+Ordner öffentlich ist. Eine Passphrase wird weiterhin in Home Assistant gespeichert.
 
 Schlägt der Verbindungstest fehl, zeigt das Formular die konkrete
 Fehlermeldung (z. B. Timeout, falsches Passwort, ungültiger Schlüssel) direkt
@@ -527,8 +536,9 @@ leer bzw. meldet einen Fehler; der Rest funktioniert weiter.
 - Ein privater SSH-Schlüssel mit Passphrase ist einem reinen Passwort vorzuziehen.
 - Den sudoers-Eintrag möglichst eng fassen (siehe oben), statt uneingeschränktes
   `NOPASSWD: ALL` zu vergeben.
-- Zugangsdaten werden von Home Assistant wie üblich in der Konfigurations-
-  datenbank gespeichert. Beim Neu-Konfigurieren werden gespeicherte
+- Zugangsdaten werden von Home Assistant wie üblich unverschlüsselt in der
+  Konfigurationsdatenbank gespeichert, die auch in Backups enthalten ist. Eine
+  Schlüsseldatei (siehe [Einrichtung](#einrichtung)) vermeidet das für den Schlüssel. Beim Neu-Konfigurieren werden gespeicherte
   Passwörter/Schlüssel nicht an die Oberfläche zurückgegeben.
 - Der SSH-Hostschlüssel wird beim Hinzufügen bestätigt, gespeichert und danach
   geprüft (siehe [SSH-Hostschlüssel](#ssh-hostschlüssel)). Es werden nur die

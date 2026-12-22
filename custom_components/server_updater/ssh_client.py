@@ -12,6 +12,7 @@ import re
 import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import asyncssh
 
@@ -238,6 +239,7 @@ class ServerConnection:
         username: str,
         password: str | None = None,
         private_key: str | None = None,
+        private_key_file: str | None = None,
         private_key_passphrase: str | None = None,
         use_sudo: bool = True,
         sudo_password: str | None = None,
@@ -257,6 +259,7 @@ class ServerConnection:
         self._username = username
         self._password = password
         self._private_key = private_key
+        self._private_key_file = private_key_file
         self._private_key_passphrase = private_key_passphrase
         self._use_sudo = use_sudo
         self._sudo_password = sudo_password
@@ -278,13 +281,25 @@ class ServerConnection:
 
     async def _connect(self) -> None:
         client_keys = None
-        if self._private_key:
+        private_key = self._private_key
+        if self._private_key_file:
+            try:
+                private_key = await asyncio.to_thread(
+                    Path(self._private_key_file).read_text, encoding="utf-8"
+                )
+            except (OSError, ValueError) as err:
+                raise ServerConnectionError(
+                    "key_file_unreadable",
+                    path=self._private_key_file,
+                    error=getattr(err, "strerror", None) or type(err).__name__,
+                ) from err
+        if private_key:
             # Normalize copy-pasted key content: web textareas commonly
             # introduce CRLF line endings or per-line trailing whitespace,
             # both of which make PEM/OpenSSH key parsers fail with an
             # unhelpful "Invalid private key" error.
             normalized_key = "\n".join(
-                line.rstrip() for line in self._private_key.splitlines()
+                line.rstrip() for line in private_key.splitlines()
             ).strip()
             try:
                 client_keys = [

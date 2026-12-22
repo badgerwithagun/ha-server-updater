@@ -9,6 +9,8 @@ PLATFORMS = ["binary_sensor", "button", "sensor", "switch", "update"]
 
 # Config / options keys not already provided by homeassistant.const
 CONF_PRIVATE_KEY = "private_key"
+# Read at every connection instead of storing the key; relative to /config.
+CONF_PRIVATE_KEY_FILE = "private_key_file"
 CONF_PRIVATE_KEY_PASSPHRASE = "private_key_passphrase"
 CONF_USE_SUDO = "use_sudo"
 CONF_SUDO_PASSWORD = "sudo_password"

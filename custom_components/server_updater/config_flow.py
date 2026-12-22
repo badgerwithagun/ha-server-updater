@@ -22,7 +22,7 @@ except ImportError:  # pragma: no cover - older Home Assistant
     _OptionsFlowBase = OptionsFlow
     OPTIONS_FLOW_RELOADS = False
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
     NumberSelector,
@@ -39,6 +39,7 @@ from .const import (
     CONF_HOST_KEY,
     CONF_NOTIFY_ON_FAILURE,
     CONF_PRIVATE_KEY,
+    CONF_PRIVATE_KEY_FILE,
     CONF_PRIVATE_KEY_PASSPHRASE,
     CONF_REFRESH_APT_CACHE,
     CONF_SCAN_INTERVAL_MINUTES,
@@ -107,9 +108,14 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data.update(
                 {k: v for k, v in user_input.items() if k != CONF_ACCEPT_HOST_KEY}
             )
+            # The frontend leaves out emptied fields.
+            for key in (CONF_PRIVATE_KEY, CONF_PRIVATE_KEY_FILE):
+                self._data[key] = user_input.get(key, "")
             self._data[CONF_PORT] = int(self._data[CONF_PORT])
             if not self._has_auth(self._data):
                 errors["base"] = "auth_required"
+            elif self._two_keys(user_input):
+                errors["base"] = "key_and_key_file"
             else:
                 await self.async_set_unique_id(self._unique_id(self._data))
                 self._abort_if_unique_id_configured()
@@ -152,6 +158,8 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             unique_id = self._unique_id(data)
             if not self._has_auth(data):
                 errors["base"] = "auth_required"
+            elif self._two_keys(user_input):
+                errors["base"] = "key_and_key_file"
             elif self._unique_id_taken(unique_id, entry):
                 errors["base"] = "already_configured"
             else:
@@ -208,6 +216,8 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             unique_id = self._unique_id(data)
             if not self._has_auth(data):
                 errors["base"] = "auth_required"
+            elif self._two_keys(user_input):
+                errors["base"] = "key_and_key_file"
             elif self._unique_id_taken(unique_id, entry):
                 errors["base"] = "already_configured"
             else:
@@ -256,7 +266,15 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _has_auth(data: Mapping[str, Any]) -> bool:
-        return bool(data.get(CONF_PASSWORD) or data.get(CONF_PRIVATE_KEY))
+        return bool(
+            data.get(CONF_PASSWORD)
+            or data.get(CONF_PRIVATE_KEY)
+            or data.get(CONF_PRIVATE_KEY_FILE)
+        )
+
+    @staticmethod
+    def _two_keys(user_input: Mapping[str, Any]) -> bool:
+        return bool(user_input.get(CONF_PRIVATE_KEY) and user_input.get(CONF_PRIVATE_KEY_FILE))
 
     @staticmethod
     def _merge(stored: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict[str, Any]:
@@ -268,6 +286,11 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             if key in SECRET_KEYS and not value:
                 continue
             data[key] = value
+        # Not a secret, so it is shown in the form and empty means removed.
+        data[CONF_PRIVATE_KEY_FILE] = user_input.get(CONF_PRIVATE_KEY_FILE, "")
+        if data[CONF_PRIVATE_KEY_FILE] and not user_input.get(CONF_PRIVATE_KEY):
+            # The file replaces a key pasted earlier: don't keep that one stored.
+            data.pop(CONF_PRIVATE_KEY, None)
         return data
 
     @staticmethod
@@ -299,8 +322,13 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         return {
             vol.Optional(CONF_PASSWORD, default=secret_default(CONF_PASSWORD)): password,
             vol.Optional(
-                CONF_PRIVATE_KEY, default=secret_default(CONF_PRIVATE_KEY)
+                CONF_PRIVATE_KEY,
+                description={"suggested_value": secret_default(CONF_PRIVATE_KEY)},
             ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT, multiline=True)),
+            vol.Optional(
+                CONF_PRIVATE_KEY_FILE,
+                description={"suggested_value": data.get(CONF_PRIVATE_KEY_FILE, "")},
+            ): TextSelector(),
             vol.Optional(
                 CONF_PRIVATE_KEY_PASSPHRASE,
                 default=secret_default(CONF_PRIVATE_KEY_PASSPHRASE),
@@ -342,7 +370,7 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         if host_key is None:
             return await self._async_offer_host_key(data, "host_key_unconfirmed")
 
-        conn = self._build_connection(data, host_key)
+        conn = self._build_connection(self.hass, data, host_key)
         try:
             async with conn:
                 await conn.async_test_connection()
@@ -378,13 +406,17 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         return {"base": error}, {"fingerprint": fingerprint}
 
     @staticmethod
-    def _build_connection(data: Mapping[str, Any], host_key: str | None) -> ServerConnection:
+    def _build_connection(
+        hass: HomeAssistant, data: Mapping[str, Any], host_key: str | None
+    ) -> ServerConnection:
+        key_file = data.get(CONF_PRIVATE_KEY_FILE)
         return ServerConnection(
             host=data[CONF_HOST],
             port=data[CONF_PORT],
             username=data[CONF_USERNAME],
             password=data.get(CONF_PASSWORD) or None,
             private_key=data.get(CONF_PRIVATE_KEY) or None,
+            private_key_file=hass.config.path(key_file) if key_file else None,
             private_key_passphrase=data.get(CONF_PRIVATE_KEY_PASSPHRASE) or None,
             use_sudo=data.get(CONF_USE_SUDO, DEFAULT_USE_SUDO),
             sudo_password=data.get(CONF_SUDO_PASSWORD) or None,
