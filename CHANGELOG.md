@@ -30,6 +30,7 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Behoben
 
+- Fehlermeldungen zu fehlgeschlagenen Befehlen zeigten `{command}` statt des Befehls.
 - Paket-Updates laufen als systemd-Dienst und werden durch eine unterbrochene
   SSH-Verbindung oder einen Neustart von Home Assistant nicht mehr abgebrochen.
   Der empfohlene sudoers-Eintrag wurde dafür erweitert; ohne die neuen Rechte läuft

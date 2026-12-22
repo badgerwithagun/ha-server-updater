@@ -223,10 +223,10 @@
       "message": "Nicht verbunden"
     },
     "command_timeout": {
-      "message": "Zeitüberschreitung beim Ausführen von '{command}'"
+      "message": "Zeitüberschreitung beim Ausführen von „{command}“"
     },
     "command_failed": {
-      "message": "'{command}' fehlgeschlagen: {error}"
+      "message": "„{command}“ fehlgeschlagen: {error}"
     },
     "sudo_check_failed": {
       "message": "Der Benutzer darf apt-get nicht per sudo ausführen. Bitte Sudo-Passwort bzw. sudoers-Eintrag (NOPASSWD) prüfen."

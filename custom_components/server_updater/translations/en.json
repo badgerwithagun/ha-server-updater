@@ -223,10 +223,10 @@
       "message": "Not connected"
     },
     "command_timeout": {
-      "message": "Timed out running '{command}'"
+      "message": "Timed out running “{command}”"
     },
     "command_failed": {
-      "message": "'{command}' failed: {error}"
+      "message": "“{command}” failed: {error}"
     },
     "sudo_check_failed": {
       "message": "The user can't run apt-get with sudo. Please check the sudo password or the sudoers entry (NOPASSWD)."
