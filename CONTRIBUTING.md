@@ -40,6 +40,7 @@ und die [HACS-Anforderungen](https://hacs.xyz/docs/publish/integration/).
 
 - Kleine, fokussierte Änderungen bevorzugt
 - `CHANGELOG.md` unter `[Unreleased]` ergänzen
+- Änderungen an der README in `README.md` **und** `README.en.md` eintragen
 - Bei neuen Konfigurationsoptionen: `strings.json` **und** beide Dateien in
   `translations/` (`de.json`, `en.json`) aktualisieren
 

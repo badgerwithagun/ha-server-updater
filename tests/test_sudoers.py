@@ -1,4 +1,4 @@
-"""The sudoers entry recommended in the README allows exactly what is run."""
+"""The sudoers entry recommended in both READMEs allows exactly what is run."""
 from __future__ import annotations
 
 import re
@@ -6,16 +6,18 @@ import shlex
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from custom_components.server_updater.ssh_client import ServerConnection
 
 from .fake_server import FakeServer
 
-README = Path(__file__).parent.parent / "README.md"
+ROOT = Path(__file__).parent.parent
 
 
-def _documented_apt_commands() -> set[tuple[str, ...]]:
+def _documented_apt_commands(readme: str) -> set[tuple[str, ...]]:
     rule = re.search(
-        r"^Cmnd_Alias HA_APT = (.*?)\nha_updater ", README.read_text(encoding="utf-8"), re.M | re.S
+        r"^Cmnd_Alias HA_APT = (.*?)\nha_updater ", (ROOT / readme).read_text(encoding="utf-8"), re.M | re.S
     ).group(1)
     commands = rule.replace("\\\n", "").split(",")
     return {
@@ -24,7 +26,8 @@ def _documented_apt_commands() -> set[tuple[str, ...]]:
     }
 
 
-async def test_readme_rule_matches_commands(servers) -> None:
+@pytest.mark.parametrize("readme", ["README.md", "README.en.md"])
+async def test_readme_rule_matches_commands(servers, readme) -> None:
     fake = servers["h"] = FakeServer()
     # Also triggers the retry that bypasses HTTP caches.
     fake.failures["dist-upgrade"] = (100, "E: Unable to fetch some archives")
@@ -39,4 +42,4 @@ async def test_readme_rule_matches_commands(servers) -> None:
     await conn.async_reboot()
 
     run = {tuple(shlex.split(command)) for command in fake.sudo_commands}
-    assert run == _documented_apt_commands() | {("reboot",)}
+    assert run == _documented_apt_commands(readme) | {("reboot",)}

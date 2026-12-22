@@ -5,6 +5,8 @@
 [![GitHub Release](https://img.shields.io/github/v/release/Internerd/ha-server-updater?include_prereleases)](https://github.com/Internerd/ha-server-updater/releases)
 [![License](https://img.shields.io/github/license/Internerd/ha-server-updater)](LICENSE)
 
+**Deutsch** | [English](README.en.md)
+
 Home Assistant Custom Integration, die Linux-Server (Debian, Ubuntu, Proxmox VE)
 per SSH auf verfügbare Paket-Updates prüft und Updates/Reboots direkt aus
 Home Assistant heraus anstoßen kann.
@@ -544,8 +546,8 @@ für alle drei Systeme zum Einsatz.
 ## Troubleshooting
 
 **Sensor „Neu zu startende Dienste“ / Button „Dienste neu starten“ fehlt**
-- Erscheint nur, wenn `/usr/sbin/needrestart` beim Laden der Integration
-  vorhanden war: `apt install needrestart`, dann Integration neu laden
+- Erscheint nur, wenn `/usr/sbin/needrestart` auf dem Server vorhanden ist:
+  `apt install needrestart`, danach erscheint beides bei der nächsten Abfrage
 
 **„Autostart-Gäste gestoppt“ ist `unknown`**
 - `pvesh` konnte nicht gelesen werden – meist fehlt das Sudo-Recht für

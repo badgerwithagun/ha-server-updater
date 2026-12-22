@@ -27,6 +27,7 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   erscheinen in der Sprache von Home Assistant (Deutsch oder Englisch) statt
   immer auf Deutsch. Das gilt auch für `error` in `server_updater_event`.
 - Log-Meldungen sind jetzt auf Englisch, wie in Home Assistant üblich.
+- Die README gibt es jetzt auch auf Englisch (`README.en.md`).
 
 ## [0.8.1] - 2026-12-04
 
