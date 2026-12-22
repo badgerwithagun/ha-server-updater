@@ -104,6 +104,17 @@ async def test_user_flow_invalid_auth(hass, servers) -> None:
     assert result["errors"] == {"base": "invalid_auth"}
 
 
+async def test_user_flow_sudo_not_allowed(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    fake.failures["apt-get --version"] = (1, "sudo: a password is required")
+    result = await start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert "can't run apt-get with sudo" in result["description_placeholders"]["error"]
+
+
 async def test_existing_entry_gets_host_key_pinned_without_reload(hass, servers) -> None:
     entry, fake = await setup_server(hass, servers)
     assert entry.data[CONF_HOST_KEY] == public_key(fake.host_key)

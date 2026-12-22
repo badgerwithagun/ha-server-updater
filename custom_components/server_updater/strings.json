@@ -213,7 +213,7 @@
       "message": "'{command}' fehlgeschlagen: {error}"
     },
     "sudo_check_failed": {
-      "message": "Sudo-Prüfung fehlgeschlagen. Bitte sudo-Passwort oder NOPASSWD-Konfiguration prüfen."
+      "message": "Der Benutzer darf apt-get nicht per sudo ausführen. Bitte Sudo-Passwort bzw. sudoers-Eintrag (NOPASSWD) prüfen."
     },
     "package_download_failed": {
       "message": "Paketquelle liefert einzelne Pakete nicht aus (vermutlich wird der Mirror gerade synchronisiert), auch nach erneutem apt-get update. Es wurde nichts installiert, bitte später erneut versuchen. Details: {error}"

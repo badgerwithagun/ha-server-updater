@@ -213,7 +213,7 @@
       "message": "'{command}' failed: {error}"
     },
     "sudo_check_failed": {
-      "message": "The sudo check failed. Please check the sudo password or the NOPASSWD configuration."
+      "message": "The user can't run apt-get with sudo. Please check the sudo password or the sudoers entry (NOPASSWD)."
     },
     "package_download_failed": {
       "message": "The package source doesn't serve some packages (the mirror is probably being synchronized), even after another apt-get update. Nothing was installed, please try again later. Details: {error}"

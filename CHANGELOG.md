@@ -11,6 +11,15 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Beim Hinzufügen eines Servers wird der Fingerabdruck seines SSH-Hostschlüssels
   angezeigt und muss bestätigt werden, bevor Zugangsdaten übertragen werden.
   Bisher wurde der erste Schlüssel ungeprüft akzeptiert.
+- Der empfohlene sudoers-Eintrag erlaubt nur noch die tatsächlich genutzten
+  Befehle. Der bisherige gab `apt-get` mit beliebigen Optionen frei, was vollem
+  Root-Zugriff entspricht. Bestehende Einträge funktionieren weiter, sollten
+  aber ersetzt werden.
+
+### Behoben
+
+- Die Einrichtung schlug mit dem empfohlenen sudoers-Eintrag fehl, weil sie
+  `sudo true` ausführte. Geprüft wird jetzt mit `sudo apt-get --version`.
 
 ### Geändert
 
@@ -18,6 +27,7 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
   erscheinen in der Sprache von Home Assistant (Deutsch oder Englisch) statt
   immer auf Deutsch. Das gilt auch für `error` in `server_updater_event`.
 - Log-Meldungen sind jetzt auf Englisch, wie in Home Assistant üblich.
+- Die README gibt es jetzt auch auf Englisch (`README.en.md`).
 
 ## [0.8.1] - 2026-12-04
 
