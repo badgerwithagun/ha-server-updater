@@ -13,7 +13,15 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import OPTIONS_FLOW_RELOADS
-from .const import CONF_SCAN_INTERVAL_MINUTES, DEFAULT_SCAN_INTERVAL, DOMAIN, PLATFORMS
+from .const import (
+    CONF_SCAN_INTERVAL_MINUTES,
+    CONF_SYSTEM,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    OPNSENSE_PLATFORMS,
+    PLATFORMS,
+    SYSTEM_OPNSENSE,
+)
 from .coordinator import ServerUpdaterCoordinator
 from .docker_coordinator import ContainerCoordinator
 from .services import async_setup_services
@@ -53,23 +61,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = ServerUpdaterCoordinator(hass, entry, update_interval)
     await coordinator.async_config_entry_first_refresh()
 
-    docker_coordinator = ContainerCoordinator(
-        hass, entry, coordinator.build_connection, update_interval
-    )
-    try:
-        await docker_coordinator.async_rescan()
-    except ServerUpdaterError:
-        # Docker support is best-effort: a server without Docker (or with a
-        # different SSH setup for it) shouldn't block the rest of the
-        # integration from loading. The user can retry via the rescan
-        # button once the underlying issue is fixed.
-        _LOGGER.debug(
-            "Initial Docker scan of %s failed, continuing without containers",
-            entry.title,
+    docker_coordinator: ContainerCoordinator | None = None
+    if not coordinator.is_opnsense:
+        docker_coordinator = ContainerCoordinator(
+            hass, entry, coordinator.build_connection, update_interval
         )
+        try:
+            await docker_coordinator.async_rescan()
+        except ServerUpdaterError:
+            # Docker support is best-effort: a server without Docker (or with a
+            # different SSH setup for it) shouldn't block the rest of the
+            # integration from loading. The user can retry via the rescan
+            # button once the underlying issue is fixed.
+            _LOGGER.debug(
+                "Initial Docker scan of %s failed, continuing without containers",
+                entry.title,
+            )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "apt": coordinator,
+        # None for OPNsense.
         "docker": docker_coordinator,
         # Older Home Assistant only: to tell option changes (reload) from
         # data changes such as pinning the host key (no reload needed).
@@ -82,13 +93,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # reconfigure/reauth flow reloads the entry.
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
     return True
+
+
+def _platforms(entry: ConfigEntry) -> list[str]:
+    return OPNSENSE_PLATFORMS if entry.data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE else PLATFORMS
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
     if unload_ok:
         data = hass.data[DOMAIN].pop(entry.entry_id, None)
         if data is not None:

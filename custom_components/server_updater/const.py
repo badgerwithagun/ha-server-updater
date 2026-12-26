@@ -6,6 +6,8 @@ from datetime import timedelta
 DOMAIN = "server_updater"
 
 PLATFORMS = ["binary_sensor", "button", "sensor", "switch", "update"]
+# OPNsense firewalls only get the firmware update entity.
+OPNSENSE_PLATFORMS = ["update"]
 
 # Config / options keys not already provided by homeassistant.const
 CONF_PRIVATE_KEY = "private_key"
@@ -17,10 +19,15 @@ CONF_SCAN_INTERVAL_MINUTES = "scan_interval_minutes"
 CONF_NOTIFY_ON_FAILURE = "notify_on_failure"
 # The server's pinned SSH host key (OpenSSH public key format).
 CONF_HOST_KEY = "host_key"
+# Kind of system; entries without it are apt-based Linux servers.
+CONF_SYSTEM = "system"
+SYSTEM_OPNSENSE = "opnsense"
+CONF_API_SECRET = "api_secret"
 # Config flow only: confirm a changed host key shown to the user.
 CONF_ACCEPT_HOST_KEY = "accept_new_host_key"
 
 DEFAULT_PORT = 22
+DEFAULT_OPNSENSE_PORT = 443
 DEFAULT_USE_SUDO = True
 DEFAULT_REFRESH_APT_CACHE = True
 DEFAULT_NOTIFY_ON_FAILURE = True
@@ -58,6 +65,7 @@ ATTR_EXCLUDED_SERVICES = "excluded_services"
 ATTR_SERVICES_REQUIRING_REBOOT = "services_requiring_reboot"
 ATTR_GUESTS = "guests"
 ATTR_REBOOTING = "rebooting"
+ATTR_MAJOR_UPGRADE = "major_upgrade"
 
 # Fired for every action (update, reboot, container/service operations) with
 # its outcome, so automations can e.g. forward failures to a phone.

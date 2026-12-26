@@ -43,6 +43,10 @@ def reconfigure_input(**changes) -> dict:
 async def start_user_flow(hass) -> dict:
     """Submit the add-server form once, up to the host key confirmation."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "linux"}
+    )
     return await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
 
 

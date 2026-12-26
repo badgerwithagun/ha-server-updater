@@ -28,6 +28,7 @@ from .const import (
     CONF_PRIVATE_KEY_PASSPHRASE,
     CONF_REFRESH_APT_CACHE,
     CONF_SUDO_PASSWORD,
+    CONF_SYSTEM,
     CONF_USE_SUDO,
     DEFAULT_REFRESH_APT_CACHE,
     DEFAULT_USE_SUDO,
@@ -36,7 +37,9 @@ from .const import (
     REBOOT_REFRESH_DELAY,
     REBOOT_RETRY_INTERVAL,
     REBOOT_WATCH_TIMEOUT,
+    SYSTEM_OPNSENSE,
 )
+from .opnsense import OPNsenseConnection
 from .reporting import async_report
 from .ssh_client import (
     ServerAuthError,
@@ -83,8 +86,14 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         self._reboot_deadline: datetime | None = None
         entry.async_on_unload(self._async_cancel_delayed_refresh)
 
-    def build_connection(self) -> ServerConnection:
+    @property
+    def is_opnsense(self) -> bool:
+        return self.entry.data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE
+
+    def build_connection(self) -> ServerConnection | OPNsenseConnection:
         data = self.entry.data
+        if self.is_opnsense:
+            return OPNsenseConnection.from_data(self.hass, data)
         return ServerConnection(
             host=data[CONF_HOST],
             port=data.get(CONF_PORT, 22),
@@ -111,6 +120,10 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         )
 
     async def _async_update_data(self) -> UpdateCheckResult:
+        if self.is_opnsense and self.busy and self.data is not None:
+            # OPNsense runs one firmware operation at a time, so a check
+            # can't run during an update; it follows once that is finished.
+            return self.data
         try:
             async with self.build_connection() as conn:
                 result = await conn.async_check_updates()
@@ -195,16 +208,18 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         async with self._async_busy():
             try:
                 async with self.build_connection() as conn:
-                    await conn.async_apply_updates()
-                    if reboot:
+                    # OPNsense reboots by itself if an update needs it.
+                    rebooting = bool(await conn.async_apply_updates())
+                    if reboot and not rebooting:
                         await conn.async_reboot()
+                        rebooting = True
             except ServerUpdaterError as err:
                 _LOGGER.error("Update of %s failed: %s", self.entry.title, err)
                 async_report(self.hass, self.entry, "update", err)
                 raise
 
         async_report(self.hass, self.entry, "update", packages=package_count)
-        if reboot:
+        if rebooting:
             self._async_start_reboot_watch()
         else:
             await self.async_request_refresh()

@@ -17,10 +17,14 @@ from .const import DOMAIN
 @callback
 def async_text(hass: HomeAssistant, key: str, **placeholders: object) -> str:
     """Return a text; missing translations fall back to English."""
-    texts = async_get_cached_translations(
-        hass, hass.config.language, "exceptions", DOMAIN
-    )
-    return texts[f"component.{DOMAIN}.exceptions.{key}.message"].format(**placeholders)
+    # Right after the system language was changed, its texts aren't loaded yet.
+    # English is always loaded along with any other language.
+    for language in (hass.config.language, "en"):
+        texts = async_get_cached_translations(hass, language, "exceptions", DOMAIN)
+        if text := texts.get(f"component.{DOMAIN}.exceptions.{key}.message"):
+            return text.format(**placeholders)
+    # Reporting a failure must never fail itself.
+    return " ".join([key, *(str(value) for value in placeholders.values())])
 
 
 @callback

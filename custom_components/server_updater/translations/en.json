@@ -2,6 +2,13 @@
   "config": {
     "step": {
       "user": {
+        "title": "What do you want to add?",
+        "menu_options": {
+          "linux": "Linux server (Debian, Ubuntu, Proxmox VE)",
+          "opnsense": "OPNsense firewall"
+        }
+      },
+      "linux": {
         "title": "Add server",
         "description": "Connection details for the Linux server (Debian, Ubuntu or Proxmox VE). Provide either a password or a private key (or both, in which case the key is preferred).\n\n**Pasting a private SSH key**: On the machine that holds the key, print the private key file's contents (e.g. `cat ~/.ssh/id_ed25519` or `cat ~/.ssh/id_rsa`) and paste the **entire text** into the \"Private key\" field — including the first line `-----BEGIN ... PRIVATE KEY-----` and the last line `-----END ... PRIVATE KEY-----`. Do not use the `.pub` file, that is the public key. If the key is protected by a passphrase, enter it in the \"Passphrase\" field, otherwise leave it empty. The matching public key must already be present in the target server's `~/.ssh/authorized_keys` for the given user.",
         "data": {
@@ -15,6 +22,18 @@
           "use_sudo": "Run commands with sudo",
           "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
           "accept_new_host_key": "Trust this host key (fingerprint verified)"
+        }
+      },
+      "opnsense": {
+        "title": "Add OPNsense",
+        "description": "Checks the firewall for updates and installs them through the OPNsense API (HTTPS).\n\nIn OPNsense, create a dedicated user under **System → Access → Users**, grant it only the **System: Firmware** privilege and generate an API key for it. The downloaded file contains key and secret.\n\nIf the firewall uses a self-signed certificate (the default), turn certificate verification off.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
         }
       },
       "reconfigure": {
@@ -44,6 +63,27 @@
           "use_sudo": "Run commands with sudo",
           "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
           "accept_new_host_key": "Trust the new host key (fingerprint verified)"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "Reconfigure {name}",
+        "description": "Change the address or API access. **Leave key and secret empty to keep the stored values.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "{name}: renew login",
+        "description": "OPNsense rejected the login. Check the API key and secret and the **System: Firmware** privilege. **Empty fields keep the stored values.**",
+        "data": {
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
         }
       }
     },
@@ -111,6 +151,9 @@
     "update": {
       "system": {
         "name": "System packages"
+      },
+      "firmware": {
+        "name": "Firmware"
       }
     },
     "sensor": {
@@ -151,7 +194,7 @@
       "fields": {
         "servers": {
           "name": "Servers",
-          "description": "Servers to maintain. Empty = all servers."
+          "description": "Servers to maintain. Empty = all Linux servers (OPNsense is not supported)."
         },
         "reboot": {
           "name": "Reboot",
@@ -207,10 +250,10 @@
       "message": "Not connected"
     },
     "command_timeout": {
-      "message": "Timed out running '{command}'"
+      "message": "Timed out running “{command}”"
     },
     "command_failed": {
-      "message": "'{command}' failed: {error}"
+      "message": "“{command}” failed: {error}"
     },
     "sudo_check_failed": {
       "message": "The user can't run apt-get with sudo. Please check the sudo password or the sudoers entry (NOPASSWD)."
@@ -304,6 +347,42 @@
     },
     "release_notes_header": {
       "message": "| Package | Installed | New |"
+    },
+    "opnsense_key_rejected": {
+      "message": "{host} rejected the API key or secret"
+    },
+    "opnsense_privilege_missing": {
+      "message": "The API user on {host} lacks the “System: Firmware” privilege"
+    },
+    "opnsense_http_status": {
+      "message": "{host} responded with HTTP {status}"
+    },
+    "opnsense_certificate_untrusted": {
+      "message": "The TLS certificate of {host} is not trusted. For a self-signed certificate, turn certificate verification off."
+    },
+    "opnsense_no_firmware_info": {
+      "message": "{host} doesn't provide OPNsense firmware information"
+    },
+    "opnsense_check_failed": {
+      "message": "The update check on OPNsense failed: {error}"
+    },
+    "opnsense_update_not_started": {
+      "message": "{host} did not start the update"
+    },
+    "opnsense_update_incomplete": {
+      "message": "OPNsense couldn't install the update completely. End of the log: {log}"
+    },
+    "opnsense_update_timeout": {
+      "message": "Timed out updating {host}"
+    },
+    "opnsense_no_maintenance": {
+      "message": "The maintenance action doesn't support OPNsense firewalls. Install updates with the update.install action instead."
+    },
+    "opnsense_reboots": {
+      "message": "The firewall reboots automatically after the installation."
+    },
+    "opnsense_reboot_warning": {
+      "message": "**Caution: The firewall reboots automatically after the installation, interrupting the internet connection.**"
     }
   }
 }

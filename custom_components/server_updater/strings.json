@@ -2,6 +2,13 @@
   "config": {
     "step": {
       "user": {
+        "title": "Was soll hinzugefügt werden?",
+        "menu_options": {
+          "linux": "Linux-Server (Debian, Ubuntu, Proxmox VE)",
+          "opnsense": "OPNsense-Firewall"
+        }
+      },
+      "linux": {
         "title": "Server hinzufügen",
         "description": "Verbindungsdaten für den Linux-Server (Debian, Ubuntu oder Proxmox VE). Entweder Passwort oder privater Schlüssel angeben (oder beides, dann wird der Schlüssel bevorzugt).\n\n**Privaten SSH-Schlüssel einfügen**: Auf dem Rechner, der den Schlüssel besitzt, den Inhalt der privaten Schlüsseldatei ausgeben (z. B. `cat ~/.ssh/id_ed25519` oder `cat ~/.ssh/id_rsa`) und **den kompletten Text** in das Feld „Privater Schlüssel“ einfügen — inklusive der ersten Zeile `-----BEGIN ... PRIVATE KEY-----` und der letzten Zeile `-----END ... PRIVATE KEY-----`. Nicht die Datei mit der Endung `.pub` verwenden, das ist der öffentliche Schlüssel. Ist der Schlüssel mit einer Passphrase geschützt, diese im Feld „Passphrase“ eintragen, sonst leer lassen. Der öffentliche Gegenpart muss bereits in `~/.ssh/authorized_keys` des Zielservers für den angegebenen Benutzer hinterlegt sein.",
         "data": {
@@ -15,6 +22,18 @@
           "use_sudo": "Befehle mit sudo ausführen",
           "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
           "accept_new_host_key": "Diesem Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+        }
+      },
+      "opnsense": {
+        "title": "OPNsense hinzufügen",
+        "description": "Prüft die Firewall auf Updates und installiert sie über die OPNsense-API (HTTPS).\n\nIn OPNsense unter **System → Zugang → Benutzer** einen eigenen Benutzer anlegen, ihm nur das Recht **System: Firmware** geben und für ihn einen API-Schlüssel erzeugen. Schlüssel und Secret stehen in der heruntergeladenen Datei.\n\nNutzt die Firewall ein selbstsigniertes Zertifikat (Standard), die Zertifikatsprüfung abschalten.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "HTTPS-Port der Weboberfläche",
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
         }
       },
       "reconfigure": {
@@ -44,6 +63,27 @@
           "use_sudo": "Befehle mit sudo ausführen",
           "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
           "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "{name} neu konfigurieren",
+        "description": "Adresse oder API-Zugang ändern. **Leere Felder für Schlüssel und Secret behalten die gespeicherten Werte.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "HTTPS-Port der Weboberfläche",
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "{name}: Anmeldung erneuern",
+        "description": "OPNsense hat die Anmeldung abgelehnt. API-Schlüssel und Secret sowie das Recht **System: Firmware** prüfen. **Leere Felder behalten die gespeicherten Werte.**",
+        "data": {
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
         }
       }
     },
@@ -111,6 +151,9 @@
     "update": {
       "system": {
         "name": "Systempakete"
+      },
+      "firmware": {
+        "name": "Firmware"
       }
     },
     "sensor": {
@@ -151,7 +194,7 @@
       "fields": {
         "servers": {
           "name": "Server",
-          "description": "Zu wartende Server. Leer = alle Server."
+          "description": "Zu wartende Server. Leer = alle Linux-Server (OPNsense wird nicht unterstützt)."
         },
         "reboot": {
           "name": "Neustart",
@@ -207,10 +250,10 @@
       "message": "Nicht verbunden"
     },
     "command_timeout": {
-      "message": "Zeitüberschreitung beim Ausführen von '{command}'"
+      "message": "Zeitüberschreitung beim Ausführen von „{command}“"
     },
     "command_failed": {
-      "message": "'{command}' fehlgeschlagen: {error}"
+      "message": "„{command}“ fehlgeschlagen: {error}"
     },
     "sudo_check_failed": {
       "message": "Der Benutzer darf apt-get nicht per sudo ausführen. Bitte Sudo-Passwort bzw. sudoers-Eintrag (NOPASSWD) prüfen."
@@ -304,6 +347,42 @@
     },
     "release_notes_header": {
       "message": "| Paket | Installiert | Neu |"
+    },
+    "opnsense_key_rejected": {
+      "message": "{host} hat den API-Schlüssel oder das Secret abgelehnt"
+    },
+    "opnsense_privilege_missing": {
+      "message": "Dem API-Benutzer auf {host} fehlt das Recht „System: Firmware“"
+    },
+    "opnsense_http_status": {
+      "message": "{host} antwortet mit HTTP {status}"
+    },
+    "opnsense_certificate_untrusted": {
+      "message": "Dem TLS-Zertifikat von {host} wird nicht vertraut. Bei einem selbstsignierten Zertifikat die Zertifikatsprüfung abschalten."
+    },
+    "opnsense_no_firmware_info": {
+      "message": "{host} liefert keine OPNsense-Firmware-Informationen"
+    },
+    "opnsense_check_failed": {
+      "message": "Update-Prüfung auf OPNsense fehlgeschlagen: {error}"
+    },
+    "opnsense_update_not_started": {
+      "message": "{host} hat das Update nicht gestartet"
+    },
+    "opnsense_update_incomplete": {
+      "message": "OPNsense konnte das Update nicht vollständig installieren. Ende des Protokolls: {log}"
+    },
+    "opnsense_update_timeout": {
+      "message": "Zeitüberschreitung beim Update von {host}"
+    },
+    "opnsense_no_maintenance": {
+      "message": "Die Wartungsaktion unterstützt keine OPNsense-Firewalls. Updates stattdessen mit der Aktion update.install installieren."
+    },
+    "opnsense_reboots": {
+      "message": "Die Firewall startet nach der Installation automatisch neu."
+    },
+    "opnsense_reboot_warning": {
+      "message": "**Achtung: Die Firewall startet nach der Installation automatisch neu, die Internetverbindung ist so lange unterbrochen.**"
     }
   }
 }

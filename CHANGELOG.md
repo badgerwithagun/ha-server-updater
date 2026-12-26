@@ -21,13 +21,32 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - Die Einrichtung schlug mit dem empfohlenen sudoers-Eintrag fehl, weil sie
   `sudo true` ausführte. Geprüft wird jetzt mit `sudo apt-get --version`.
 
+## [0.10.0] - 2026-12-26
+
 ### Geändert
 
-- Fehlermeldungen, Benachrichtigungen, Neustart-Gründe und Versionshinweise
+- **Komplett auf Deutsch und Englisch**, auch die OPNsense-Texte (danke an
+  badgerwithagun für den Großteil der Übersetzung):
+  Fehlermeldungen, Benachrichtigungen, Neustart-Gründe und Versionshinweise
   erscheinen in der Sprache von Home Assistant (Deutsch oder Englisch) statt
   immer auf Deutsch. Das gilt auch für `error` in `server_updater_event`.
 - Log-Meldungen sind jetzt auf Englisch, wie in Home Assistant üblich.
 - Die README gibt es jetzt auch auf Englisch (`README.en.md`).
+
+## [0.9.0] - 2026-12-26
+
+### Hinzugefügt
+
+- **OPNsense-Firewalls**: Update-Prüfung und -Installation über die
+  OPNsense-API, mit einer einzigen `update`-Entität „Firmware“. Benötigt nur
+  einen API-Schlüssel mit dem Recht `System: Firmware`, kein SSH. Startet
+  OPNsense nach einem Update von selbst neu, weist die Entität vorher darauf
+  hin. Große Versionssprünge werden nur angezeigt, nicht installiert.
+
+### Geändert
+
+- Beim Hinzufügen wird zuerst gewählt, ob ein Linux-Server oder eine
+  OPNsense-Firewall eingerichtet wird.
 
 ## [0.8.1] - 2026-12-04
 
@@ -324,7 +343,9 @@ Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
 - `button` zum Aktualisieren sowie Aktualisieren + Neustarten
 - HACS-Kompatibilität (`hacs.json`, versioniertes `manifest.json`)
 
-[Unreleased]: https://github.com/Internerd/ha-server-updater/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Internerd/ha-server-updater/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Internerd/ha-server-updater/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/Internerd/ha-server-updater/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Internerd/ha-server-updater/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Internerd/ha-server-updater/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/Internerd/ha-server-updater/compare/v0.7.1...v0.7.2

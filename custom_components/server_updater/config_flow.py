@@ -21,7 +21,15 @@ try:  # Home Assistant 2025.8+
 except ImportError:  # pragma: no cover - older Home Assistant
     _OptionsFlowBase = OptionsFlow
     OPTIONS_FLOW_RELOADS = False
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
+from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PASSWORD,
+    CONF_PORT,
+    CONF_USERNAME,
+    CONF_VERIFY_SSL,
+)
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -36,6 +44,7 @@ from homeassistant.helpers.translation import async_load_integrations
 
 from .const import (
     CONF_ACCEPT_HOST_KEY,
+    CONF_API_SECRET,
     CONF_HOST_KEY,
     CONF_NOTIFY_ON_FAILURE,
     CONF_PRIVATE_KEY,
@@ -43,14 +52,18 @@ from .const import (
     CONF_REFRESH_APT_CACHE,
     CONF_SCAN_INTERVAL_MINUTES,
     CONF_SUDO_PASSWORD,
+    CONF_SYSTEM,
     CONF_USE_SUDO,
     DEFAULT_NOTIFY_ON_FAILURE,
+    DEFAULT_OPNSENSE_PORT,
     DEFAULT_PORT,
     DEFAULT_REFRESH_APT_CACHE,
     DEFAULT_USE_SUDO,
     DOMAIN,
     MIN_SCAN_INTERVAL_MINUTES,
+    SYSTEM_OPNSENSE,
 )
+from .opnsense import OPNsenseConnection
 from .ssh_client import (
     ServerAuthError,
     ServerConnection,
@@ -68,6 +81,8 @@ SECRET_KEYS = (
     CONF_PRIVATE_KEY,
     CONF_PRIVATE_KEY_PASSPHRASE,
     CONF_SUDO_PASSWORD,
+    CONF_API_KEY,
+    CONF_API_SECRET,
 )
 
 
@@ -99,6 +114,11 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=["linux", "opnsense"])
+
+    async def async_step_linux(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         description_placeholders: dict[str, str] = {}
 
@@ -120,7 +140,7 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
 
         return self.async_show_form(
-            step_id="user",
+            step_id="linux",
             data_schema=self._schema(),
             errors=errors,
             description_placeholders=description_placeholders,
@@ -142,6 +162,8 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE:
+            return await self.async_step_reconfigure_opnsense()
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {"name": entry.title}
 
@@ -190,6 +212,8 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
+        if entry_data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE:
+            return await self.async_step_reauth_opnsense()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -242,10 +266,142 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders=placeholders,
         )
 
+    # --- OPNsense ----------------------------------------------------------
+
+    async def async_step_opnsense(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
+        if user_input is not None:
+            data = {**user_input, CONF_SYSTEM: SYSTEM_OPNSENSE}
+            self._data = data
+            await self.async_set_unique_id(self._unique_id(data))
+            self._abort_if_unique_id_configured()
+            errors, placeholders = await self._async_validate_opnsense(data)
+            if not errors:
+                return self.async_create_entry(title=data[CONF_NAME], data=data)
+        return self.async_show_form(
+            step_id="opnsense",
+            data_schema=vol.Schema(
+                {
+                    **self._opnsense_address_fields(self._data),
+                    **self._opnsense_credential_fields(self._data),
+                }
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_reconfigure_opnsense(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        return await self._async_change_opnsense(
+            entry,
+            "reconfigure_opnsense",
+            "reconfigure_successful",
+            user_input,
+            self._opnsense_address_fields({**entry.data, CONF_NAME: entry.title, **self._data}),
+        )
+
+    async def async_step_reauth_opnsense(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_change_opnsense(
+            self._get_reauth_entry(), "reauth_opnsense", "reauth_successful", user_input, {}
+        )
+
+    async def _async_change_opnsense(
+        self,
+        entry: ConfigEntry,
+        step_id: str,
+        reason: str,
+        user_input: dict[str, Any] | None,
+        address_fields: dict,
+    ) -> ConfigFlowResult:
+        """Change an existing firewall; empty key/secret keep the stored value."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {"name": entry.title}
+        if user_input is not None:
+            data = self._merge(entry.data, user_input)
+            self._data = data
+            unique_id = self._unique_id(data)
+            if self._unique_id_taken(unique_id, entry):
+                errors["base"] = "already_configured"
+            else:
+                errors, extra = await self._async_validate_opnsense(data)
+                placeholders.update(extra)
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=unique_id,
+                    title=user_input.get(CONF_NAME, entry.title),
+                    data=data,
+                    reason=reason,
+                )
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=vol.Schema(
+                {
+                    **address_fields,
+                    **self._opnsense_credential_fields(
+                        self._data or entry.data, keep_secrets=True
+                    ),
+                }
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    @staticmethod
+    def _opnsense_address_fields(data: Mapping[str, Any]) -> dict:
+        return {
+            vol.Required(CONF_NAME, default=data.get(CONF_NAME, "OPNsense")): TextSelector(),
+            vol.Required(CONF_HOST, default=data.get(CONF_HOST, "")): TextSelector(),
+            vol.Required(CONF_PORT, default=data.get(CONF_PORT, DEFAULT_OPNSENSE_PORT)): vol.All(
+                NumberSelector(
+                    NumberSelectorConfig(min=1, max=65535, mode=NumberSelectorMode.BOX)
+                ),
+                vol.Coerce(int),
+            ),
+        }
+
+    @staticmethod
+    def _opnsense_credential_fields(
+        data: Mapping[str, Any], keep_secrets: bool = False
+    ) -> dict:
+        """Key and secret; with keep_secrets, they start empty (= unchanged)."""
+        secret = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+        marker = vol.Optional if keep_secrets else vol.Required
+        return {
+            marker(key, default="" if keep_secrets else data.get(key, "")): secret
+            for key in (CONF_API_KEY, CONF_API_SECRET)
+        } | {
+            vol.Required(
+                CONF_VERIFY_SSL, default=data.get(CONF_VERIFY_SSL, True)
+            ): BooleanSelector()
+        }
+
+    async def _async_validate_opnsense(
+        self, data: Mapping[str, Any]
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        # Not loaded yet when the first server is added.
+        await async_load_integrations(self.hass, {DOMAIN})
+        try:
+            await OPNsenseConnection.from_data(self.hass, data).async_test_connection()
+        except ServerAuthError as err:
+            return {"base": "invalid_auth"}, {"error": async_error_text(self.hass, err)}
+        except ServerUpdaterError as err:
+            return {"base": "cannot_connect"}, {"error": async_error_text(self.hass, err)}
+        return {}, {}
+
     # --- helpers -----------------------------------------------------------
 
     @staticmethod
     def _unique_id(data: Mapping[str, Any]) -> str:
+        if data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE:
+            return f"{data[CONF_HOST]}:{data[CONF_PORT]}:{SYSTEM_OPNSENSE}"
         return f"{data[CONF_HOST]}:{data[CONF_PORT]}:{data[CONF_USERNAME]}"
 
     def _unique_id_taken(self, unique_id: str, entry: ConfigEntry) -> bool:
@@ -436,4 +592,8 @@ class ServerUpdaterOptionsFlow(_OptionsFlowBase):
                 ): BooleanSelector(),
             }
         )
+        if self.config_entry.data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE:
+            schema = vol.Schema(
+                {k: v for k, v in schema.schema.items() if k != CONF_REFRESH_APT_CACHE}
+            )
         return self.async_show_form(step_id="init", data_schema=schema)

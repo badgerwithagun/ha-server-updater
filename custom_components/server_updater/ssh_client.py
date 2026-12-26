@@ -174,6 +174,10 @@ class UpdateCheckResult:
     # Proxmox VE only: guests with "start at boot" that aren't running. None
     # if not a Proxmox VE host or the guest list couldn't be read.
     autostart_guests_stopped: list[ProxmoxGuest] | None = None
+    # OPNsense only: installing the pending updates reboots the firewall.
+    update_reboots: bool = False
+    # OPNsense only: available new release series (never installed from here).
+    major_upgrade: str | None = None
 
     @property
     def is_proxmox(self) -> bool:

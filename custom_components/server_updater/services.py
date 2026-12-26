@@ -90,11 +90,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
 def _resolve_entry_ids(hass: HomeAssistant, device_ids: list[str] | None) -> list[str]:
     """Map selected devices (server or container devices) to loaded config entries.
 
-    Without a selection, all loaded servers are maintained.
+    Without a selection, all loaded Linux servers are maintained.
     """
     loaded = hass.data.get(DOMAIN, {})
     if not device_ids:
-        return list(loaded)
+        # OPNsense reboots on its own and takes the network down with it, so
+        # it must not be swept up in maintenance of "all servers".
+        return [e for e, data in loaded.items() if not data["apt"].is_opnsense]
 
     registry = dr.async_get(hass)
     entry_ids: list[str] = []
@@ -106,6 +108,10 @@ def _resolve_entry_ids(hass: HomeAssistant, device_ids: list[str] | None) -> lis
                 translation_domain=DOMAIN,
                 translation_key="device_without_server",
                 translation_placeholders={"device_id": device_id},
+            )
+        if any(loaded[e]["apt"].is_opnsense for e in matches):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="opnsense_no_maintenance"
             )
         entry_ids.extend(e for e in matches if e not in entry_ids)
     return entry_ids

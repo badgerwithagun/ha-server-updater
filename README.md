@@ -9,10 +9,18 @@
 
 Home Assistant Custom Integration, die Linux-Server (Debian, Ubuntu, Proxmox VE)
 per SSH auf verfügbare Paket-Updates prüft und Updates/Reboots direkt aus
-Home Assistant heraus anstoßen kann.
+Home Assistant heraus anstoßen kann. OPNsense-Firewalls lassen sich über deren
+API auf Updates prüfen und aktualisieren (siehe [OPNsense](#opnsense)).
 
 Es lassen sich beliebig viele Server konfigurieren, jeder als eigener
 "Config Entry" mit eigenem Gerät und eigenen Entitäten.
+
+Die Oberfläche gibt es auf **Deutsch und Englisch**. Einrichtungsdialoge
+folgen der Sprache des Benutzerprofils; Entitätsnamen, Benachrichtigungen,
+Versionshinweise und Ereignisse der Systemsprache von Home Assistant. Für alle
+anderen Sprachen gilt Englisch. Log-Meldungen sind immer auf Englisch.
+
+*The user interface is available in English and German.*
 
 ## Inhalt
 
@@ -22,6 +30,7 @@ Es lassen sich beliebig viele Server konfigurieren, jeder als eigener
 - [Proxmox VE: Gäste mit Autostart](#proxmox-ve-gäste-mit-autostart)
 - [Wartungsaktion für Automationen](#wartungsaktion-für-automationen)
 - [Docker-Container-Updates](#docker-container-updates)
+- [OPNsense](#opnsense)
 - [Installation](#installation)
 - [Einrichtung](#einrichtung)
 - [Sudo-Konfiguration](#sudo-konfiguration)
@@ -231,7 +240,7 @@ Server, nacheinander:
 5. falls kein Neustart folgt: optional veraltete Dienste neu starten
    (`restart_services`, siehe needrestart).
 
-Ohne `servers` werden alle Server gewartet. Ein Fehler auf einem Server hält
+Ohne `servers` werden alle Linux-Server gewartet (OPNsense nicht). Ein Fehler auf einem Server hält
 die anderen nicht auf; am Ende wirft die Aktion einen Fehler mit allen
 fehlgeschlagenen Servern – oder liefert, mit `response_variable`, eine
 Zusammenfassung pro Server:
@@ -370,6 +379,46 @@ vom Zielserver). Für den Installieren-Button zusätzlich: Docker Compose v2
 auf dem Server, und die Compose-Datei muss unter dem Pfad erreichbar sein,
 den Docker sich beim Erstellen des Containers gemerkt hat.
 
+## OPNsense
+
+Für OPNsense-Firewalls gibt es bewusst nur das Nötigste: **eine**
+`update`-Entität „Firmware“, die Updates anzeigt und installiert. Keine
+weiteren Sensoren, Buttons oder Container-Funktionen.
+
+Die Integration nutzt dafür die Firmware-API von OPNsense per HTTPS; SSH muss
+auf der Firewall nicht aktiviert sein.
+
+**Einrichtung**
+
+1. In OPNsense unter *System → Zugang → Benutzer* einen eigenen Benutzer
+   anlegen und ihm nur das Recht `System: Firmware` geben.
+2. Für diesen Benutzer einen API-Schlüssel erzeugen. Die heruntergeladene
+   Datei enthält `key` und `secret`.
+3. In Home Assistant *Integration hinzufügen → Server Updater →
+   OPNsense-Firewall* wählen und Adresse, Port, Schlüssel und Secret
+   eintragen. Bei einem selbstsignierten Zertifikat (Standard in OPNsense)
+   „TLS-Zertifikat prüfen“ abschalten – die Identität der Firewall wird dann
+   nicht geprüft. Sicherer ist ein Zertifikat, dem Home Assistant vertraut.
+
+**Verhalten**
+
+- **Automatischer Neustart**: Enthält ein Update einen neuen Kernel oder ein
+  neues Basissystem, startet OPNsense nach der Installation **von selbst
+  neu**. Das lässt sich über die API nicht verhindern. Die Entität weist
+  vorher darauf hin; danach greift die
+  [Neustart-Überwachung](#neustart-überwachung-ereignisse--benachrichtigungen)
+  (geprüft wird, ob die API wieder erreichbar ist).
+- **Große Versionssprünge** (z. B. 25.7 → 26.1) werden nie installiert, nur
+  im Attribut `major_upgrade` angezeigt. Sie gehören in die
+  OPNsense-Oberfläche, nach einem Backup.
+- **Wartungsaktion**: `run_maintenance` lässt OPNsense aus. Für
+  Automationen stattdessen `update.install` auf die Entität anwenden.
+- Kann die Firewall ihren Mirror nicht prüfen, wird die Entität „nicht
+  verfügbar“, statt fälschlich „aktuell“ zu melden.
+
+Das Recht `System: Firmware` erlaubt auch das Installieren von Paketen und
+den Neustart der Firewall. Schlüssel und Secret entsprechend schützen.
+
 ## Installation
 
 ### Über HACS (empfohlen)
@@ -397,7 +446,8 @@ Bei manueller Installation übernimmt HACS keine Update-Benachrichtigungen.
 
 ## Einrichtung
 
-Einstellungen → Geräte & Dienste → Integration hinzufügen → "Server Updater".
+Einstellungen → Geräte & Dienste → Integration hinzufügen → "Server Updater"
+→ „Linux-Server“ (für Firewalls siehe [OPNsense](#opnsense)).
 Alle Angaben stehen auf einer einzigen Seite, damit sich bei einem
 fehlgeschlagenen Verbindungstest einzelne Felder korrigieren und erneut
 absenden lassen, ohne von vorne anfangen zu müssen:
@@ -513,7 +563,8 @@ leer bzw. meldet einen Fehler; der Rest funktioniert weiter.
 
 ## Voraussetzungen auf dem Zielserver
 
-- Debian, Ubuntu oder Proxmox VE (apt-basiert)
+- Debian, Ubuntu oder Proxmox VE (apt-basiert); für Firewalls siehe
+  [OPNsense](#opnsense)
 - Erreichbarer SSH-Server
 - `sudo` installiert, sofern `use_sudo` aktiv ist
 - Optional für Docker-Container-Updates: Docker installiert und per SSH
