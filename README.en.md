@@ -9,10 +9,16 @@
 
 A Home Assistant custom integration that checks Linux servers (Debian, Ubuntu,
 Proxmox VE) for available package updates over SSH, and can start updates and
-reboots directly from Home Assistant.
+reboots directly from Home Assistant. OPNsense firewalls can be checked for
+updates and updated through their API (see [OPNsense](#opnsense)).
 
 You can configure any number of servers, each as its own config entry with its
 own device and entities.
+
+The user interface is available in **English and German**. Setup dialogs follow
+the language of the user's profile; entity names, notifications, release notes
+and events follow Home Assistant's system language. Every other language gets
+English. Log messages are always in English.
 
 ## Contents
 
@@ -22,6 +28,7 @@ own device and entities.
 - [Proxmox VE: autostart guests](#proxmox-ve-autostart-guests)
 - [Maintenance action for automations](#maintenance-action-for-automations)
 - [Docker container updates](#docker-container-updates)
+- [OPNsense](#opnsense)
 - [Installation](#installation)
 - [Setup](#setup)
 - [Sudo configuration](#sudo-configuration)
@@ -225,7 +232,7 @@ after another:
 5. if no reboot follows: optionally restart outdated services
    (`restart_services`, see needrestart).
 
-Without `servers`, all servers are maintained. A failure on one server doesn't
+Without `servers`, all Linux servers are maintained (OPNsense isn't). A failure on one server doesn't
 stop the others; at the end the action raises an error listing all failed
 servers or, with `response_variable`, returns a summary per server:
 
@@ -352,6 +359,45 @@ Home Assistant* to the registry (not from the target server). The install button
 also needs Docker Compose v2 on the server, and the Compose file must be
 reachable at the path Docker recorded when the container was created.
 
+## OPNsense
+
+For OPNsense firewalls there is deliberately only the minimum: **one** `update`
+entity, "Firmware", which shows and installs updates. No other sensors, buttons
+or container features.
+
+The integration uses OPNsense's firmware API over HTTPS; SSH doesn't need to be
+enabled on the firewall.
+
+**Setup**
+
+1. In OPNsense, under *System → Access → Users*, create a dedicated user and
+   give it only the `System: Firmware` privilege.
+2. Create an API key for that user. The downloaded file contains `key` and
+   `secret`.
+3. In Home Assistant choose *Add integration → Server Updater → OPNsense
+   firewall* and enter the address, port, key and secret. With a self-signed
+   certificate (OPNsense's default), turn off "Verify TLS certificate": the
+   firewall's identity is then not checked. A certificate Home Assistant trusts
+   is safer.
+
+**Behaviour**
+
+- **Automatic reboot**: if an update contains a new kernel or base system,
+  OPNsense **reboots by itself** after installing it. The API can't prevent
+  that. The entity warns about it beforehand; afterwards
+  [reboot monitoring](#reboot-monitoring-events--notifications) takes over
+  (it checks that the API is reachable again).
+- **Major upgrades** (e.g. 25.7 → 26.1) are never installed, only shown in the
+  `major_upgrade` attribute. They belong in the OPNsense web interface, after a
+  backup.
+- **Maintenance action**: `run_maintenance` skips OPNsense. For automations,
+  use `update.install` on the entity instead.
+- If the firewall can't check its mirror, the entity becomes "unavailable"
+  instead of wrongly reporting "up to date".
+
+The `System: Firmware` privilege also allows installing packages and rebooting
+the firewall. Protect the key and secret accordingly.
+
 ## Installation
 
 ### Through HACS (recommended)
@@ -380,7 +426,8 @@ installation, HACS doesn't notify you about updates.
 
 ## Setup
 
-Settings → Devices & services → Add integration → "Server Updater". Everything
+Settings → Devices & services → Add integration → "Server Updater" → "Linux
+server" (for firewalls see [OPNsense](#opnsense)). Everything
 is on a single page, so if the connection test fails you can correct individual
 fields and submit again without starting over:
 
@@ -488,7 +535,8 @@ empty or reports an error; everything else keeps working.
 
 ## Requirements on the target server
 
-- Debian, Ubuntu or Proxmox VE (apt-based)
+- Debian, Ubuntu or Proxmox VE (apt-based); for firewalls see
+  [OPNsense](#opnsense)
 - A reachable SSH server
 - `sudo` installed, if `use_sudo` is enabled
 - Optional, for Docker container updates: Docker installed and reachable over SSH
