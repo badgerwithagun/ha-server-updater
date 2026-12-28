@@ -110,3 +110,9 @@ SERVICE_RUN_MAINTENANCE = "run_maintenance"
 REBOOT_NEVER = "never"
 REBOOT_IF_REQUIRED = "if_required"
 REBOOT_ALWAYS = "always"
+
+# Labels Docker Compose (v2) sets automatically on containers it creates.
+COMPOSE_LABEL_PREFIX = "com.docker.compose."
+COMPOSE_SERVICE_LABEL = f"{COMPOSE_LABEL_PREFIX}service"
+COMPOSE_CONFIG_FILES_LABEL = f"{COMPOSE_LABEL_PREFIX}project.config_files"
+COMPOSE_WORKING_DIR_LABEL = f"{COMPOSE_LABEL_PREFIX}project.working_dir"

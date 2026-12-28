@@ -20,6 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    COMPOSE_LABEL_PREFIX,
     APT_FETCH_RETRY_DELAY,
     COMMAND_TIMEOUT,
     CONNECT_TIMEOUT,
@@ -37,9 +38,6 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Labels Docker Compose sets on the containers it creates.
-COMPOSE_LABEL_PREFIX = "com.docker.compose."
 
 
 # sudoers rules can allow exactly this command: nothing in it varies.
@@ -268,7 +266,7 @@ class DockerContainerInfo:
 
     `labels` holds the image's labels merged with the container's own
     labels (the latter win on conflicts). com.docker.compose.* labels come
-    from the container only.
+    from the container only, and only those Compose set itself.
     """
 
     id: str
@@ -944,20 +942,34 @@ class ServerConnection:
                 image_cache[image_ref] = await self._async_inspect_docker_image(image_ref)
             info = image_cache.get(image_ref, {})
             # Docker Compose sets its com.docker.compose.* labels on the
-            # container, not on the image, while OCI labels such as
+            # container, while OCI labels such as
             # org.opencontainers.image.source live on the image. Merge both,
-            # with container labels taking precedence. Compose labels are
-            # taken from the container only: they choose the compose files
-            # run with sudo, and an image's author must not choose those.
-            image_labels = {
+            # with container labels taking precedence. Docker copies an
+            # image's labels into the container's own when it creates it, so
+            # container labels include inherited image labels.
+            container_labels = (entry.get("Config") or {}).get("Labels") or {}
+            # Compose labels choose the compose files run with sudo, so an
+            # image's author must not set them. Compose writes its own values,
+            # which replace inherited ones; a Compose label still equal to the
+            # creating image's label was inherited and is dropped. The image is
+            # looked up by ID: the tag in Config.Image may now name a newer
+            # image. If it can't be read, every Compose label is dropped.
+            image_id = entry.get("Image") or ""
+            if image_id and image_id not in image_cache:
+                image_cache[image_id] = await self._async_inspect_docker_image(image_id)
+            creating_image = image_cache.get(image_id) or {}
+            creating_labels = creating_image.get("labels")
+            labels = {
                 key: value
                 for key, value in info.get("labels", {}).items()
                 if not key.startswith(COMPOSE_LABEL_PREFIX)
             }
-            labels = {
-                **image_labels,
-                **((entry.get("Config") or {}).get("Labels") or {}),
-            }
+            for key, value in container_labels.items():
+                if key.startswith(COMPOSE_LABEL_PREFIX) and (
+                    not creating_image or creating_labels.get(key) == value
+                ):
+                    continue
+                labels[key] = value
             containers.append(
                 DockerContainerInfo(
                     id=(entry.get("Id") or "")[:12],

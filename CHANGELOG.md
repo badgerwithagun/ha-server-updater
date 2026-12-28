@@ -25,10 +25,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Compose labels (`com.docker.compose.*`) are read from the container only, no
-  longer from its image. An image could set them itself and so choose the
-  compose files that a container update runs with sudo, for a container not
-  started by Compose.
+- Compose labels (`com.docker.compose.*`) that a container inherited from its
+  image are ignored. An image could set them itself and so choose the compose
+  files that a container update runs with sudo, for a container not started by
+  Compose.
 
 ## [0.12.0] - 2026-12-28
 

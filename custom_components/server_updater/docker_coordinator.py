@@ -27,17 +27,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import DOMAIN, REGISTRY_TIMEOUT
+from .const import (
+    COMPOSE_CONFIG_FILES_LABEL,
+    COMPOSE_SERVICE_LABEL,
+    COMPOSE_WORKING_DIR_LABEL,
+    DOMAIN,
+    REGISTRY_TIMEOUT,
+)
 from .docker_registry import async_check_for_update
 from .reporting import async_report
 from .ssh_client import DockerContainerInfo, ServerConnection, ServerUpdaterError
 
 _LOGGER = logging.getLogger(__name__)
-
-# Labels Docker Compose (v2) sets automatically on containers it creates.
-COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
-COMPOSE_CONFIG_FILES_LABEL = "com.docker.compose.project.config_files"
-COMPOSE_WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
 
 RESTART_POLICIES_MEANT_TO_RUN = ("always", "unless-stopped", "on-failure")
 
