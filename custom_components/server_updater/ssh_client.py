@@ -214,7 +214,8 @@ class UpdateCheckResult:
     # None if needrestart isn't installed.
     services_to_restart: list[str] | None = None
     # Proxmox VE only: guests with "start at boot" that aren't running. None
-    # if not a Proxmox VE host or the guest list couldn't be read.
+    # if not a Proxmox VE host, the guest list couldn't be read, or the check
+    # was left out (the check during Home Assistant's start).
     autostart_guests_stopped: list[ProxmoxGuest] | None = None
     # OPNsense, Proxmox VE and Windows: os_version after the pending updates; None
     # if only other packages are updated.
@@ -292,6 +293,7 @@ class ServerConnection:
         use_sudo: bool = True,
         sudo_password: str | None = None,
         refresh_apt_cache: bool = True,
+        check_guests: bool = True,
         host_key: str | None = None,
         on_host_key_learned: Callable[[str], None] | None = None,
         private_key_file: str | None = None,
@@ -307,6 +309,9 @@ class ServerConnection:
         private_key_file is read on every connect and takes precedence over
         private_key. on_upgrade_pending is called with True right before
         packages are upgraded and with False once the outcome is known.
+        check_guests False leaves out the Proxmox VE check for stopped
+        autostart guests, which takes a pvesh call per guest list and per
+        stopped guest, about 2 seconds each.
         """
         self._host = host
         self._port = port
@@ -318,6 +323,7 @@ class ServerConnection:
         self._use_sudo = use_sudo
         self._sudo_password = sudo_password
         self._refresh_apt_cache = refresh_apt_cache
+        self._check_guests = check_guests
         self._host_key = host_key
         self._on_host_key_learned = on_host_key_learned
         self._on_upgrade_pending = on_upgrade_pending
@@ -564,7 +570,7 @@ class ServerConnection:
         services = await self._get_services_to_restart()
         guests = (
             await self._get_autostart_guests_stopped()
-            if os_version and os_version.startswith("Proxmox VE")
+            if self._check_guests and os_version and os_version.startswith("Proxmox VE")
             else None
         )
 

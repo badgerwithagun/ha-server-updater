@@ -168,6 +168,38 @@ async def test_startup_leaves_slow_parts_to_the_background(hass, servers) -> Non
     assert len(fake.commands_matching(r"^apt list --upgradable$")) == 2
 
 
+async def test_startup_leaves_proxmox_guest_check_to_the_full_check(hass, servers) -> None:
+    """While Home Assistant starts, setup skips the pvesh guest check, even with apt-get update off."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNKNOWN
+    from homeassistant.core import CoreState
+
+    fake = FakeServer(proxmox=True)
+    fake.guests = [FakeGuest(101, "dns", status="stopped")]
+    servers["srv"] = fake
+    hass.set_state(CoreState.starting)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="srv",
+        data={"host": "srv", "port": 22, "username": "ha", "use_sudo": True},
+        options={"refresh_apt_cache": False},
+        unique_id="srv:22:ha",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert not fake.commands_matching(r"pvesh")
+    sensor = "binary_sensor.srv_autostart_guests_stopped"
+    assert hass.states.get(sensor).state == STATE_UNKNOWN
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake.commands_matching(r"pvesh get /nodes/pve1/qemu ")
+    assert hass.states.get(sensor).state == STATE_ON
+    assert not fake.commands_matching(r"^apt-get update")
+
+
 async def test_entry_loaded_later_checks_fully_during_setup(hass, servers) -> None:
     fake = FakeServer()
     fake.docker = True

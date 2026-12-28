@@ -66,14 +66,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = ServerUpdaterCoordinator(hass, entry, update_interval)
     # While Home Assistant starts, it waits for this before it counts as
     # started, so the slow parts are left out then: apt-get update (up to a
-    # minute) and the Docker scan with its registry lookups. Both follow in the
-    # background below. Later (a new server, a reload) nothing waits for it.
+    # minute), the Proxmox VE guest check (a few seconds) and the Docker scan
+    # with its registry lookups. They follow in the background below. Later
+    # (a new server, a reload) nothing waits for it.
     starting = hass.state is not CoreState.running
-    coordinator.skip_apt_cache_refresh = starting
+    coordinator.quick_check = starting
     try:
         await coordinator.async_config_entry_first_refresh()
     finally:
-        coordinator.skip_apt_cache_refresh = False
+        coordinator.quick_check = False
 
     docker_coordinator: ContainerCoordinator | None = None
     if coordinator.is_linux:
@@ -108,8 +109,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _async_initial_docker_scan(docker_coordinator),
             f"{DOMAIN}_docker_scan_{entry.entry_id}",
         )
-    if starting and coordinator.is_linux and entry.options.get(
-        CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE
+    if starting and coordinator.is_linux and (
+        entry.options.get(CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE)
+        or (coordinator.data is not None and coordinator.data.is_proxmox)
     ):
 
         @callback
