@@ -213,7 +213,8 @@ class UpdateCheckResult:
     # None if needrestart isn't installed.
     services_to_restart: list[str] | None = None
     # Proxmox VE only: guests with "start at boot" that aren't running. None
-    # if not a Proxmox VE host or the guest list couldn't be read.
+    # if not a Proxmox VE host, the guest list couldn't be read, or the check
+    # was left out (the check during Home Assistant's start).
     autostart_guests_stopped: list[ProxmoxGuest] | None = None
     # OPNsense, Proxmox VE and Windows: os_version after the pending updates; None
     # if only other packages are updated.
