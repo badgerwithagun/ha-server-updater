@@ -20,9 +20,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    COMPOSE_LABEL_PREFIX,
     APT_FETCH_RETRY_DELAY,
     COMMAND_TIMEOUT,
+    COMPOSE_LABEL_PREFIX,
     CONNECT_TIMEOUT,
     CONTAINER_RESTART_TIMEOUT,
     DOMAIN,
@@ -956,7 +956,12 @@ class ServerConnection:
             # image. If it can't be read, every Compose label is dropped.
             image_id = entry.get("Image") or ""
             if image_id and image_id not in image_cache:
-                image_cache[image_id] = await self._async_inspect_docker_image(image_id)
+                # Usually the tag still names the creating image: reuse it.
+                image_cache[image_id] = (
+                    info
+                    if info.get("id") == image_id
+                    else await self._async_inspect_docker_image(image_id)
+                )
             creating_image = image_cache.get(image_id) or {}
             creating_labels = creating_image.get("labels")
             labels = {
@@ -1004,7 +1009,11 @@ class ServerConnection:
             if repo_digests and "@" in repo_digests[0]
             else None
         )
-        return {"digest": digest, "labels": (image.get("Config") or {}).get("Labels") or {}}
+        return {
+            "id": image.get("Id"),
+            "digest": digest,
+            "labels": (image.get("Config") or {}).get("Labels") or {},
+        }
 
     async def async_check_paths_exist(self, paths: list[str]) -> bool:
         """Check whether all given absolute paths exist on the server."""
