@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Systems without apt** (e.g. Fedora, Arch Linux, Alpine) always seemed up to
+  date, because a failing `apt list` was read as no updates. Adding such a server
+  is now refused with a clear message. If a server loses `apt-get` later, its
+  checks fail and a repair notice explains why. Any other failure of `apt list`
+  is reported as an error as well.
+
 ## [0.12.0] - 2026-12-28
 
 ### Added

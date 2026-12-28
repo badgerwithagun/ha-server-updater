@@ -106,6 +106,10 @@ class ServerCommandError(ServerUpdaterError):
     """Raised when a remote command fails."""
 
 
+class ServerUnsupportedError(ServerUpdaterError):
+    """Raised when the server has no apt-get, e.g. Fedora, Arch Linux or Alpine."""
+
+
 def build_command(
     command: str,
     use_sudo: bool,
@@ -454,7 +458,9 @@ class ServerConnection:
 
     async def async_test_connection(self) -> str:
         """Connect and return the remote OS pretty name, validating sudo if configured."""
-        os_name = await self._get_os_name()
+        os_release = await self._get_os_release()
+        await self._async_require_apt(os_release)
+        os_name = os_release.get("PRETTY_NAME")
 
         if self._use_sudo:
             # apt-get rather than e.g. "true", which narrow sudoers rules don't allow.
@@ -472,6 +478,20 @@ class ServerConnection:
 
     async def _get_os_name(self) -> str | None:
         return (await self._get_os_release()).get("PRETTY_NAME")
+
+    async def _async_require_apt(self, os_release: dict[str, str]) -> None:
+        """Refuse servers without apt-get, whose updates this can't see.
+
+        Checks for the command instead of the distribution's name, so that
+        derivatives such as Raspberry Pi OS, Linux Mint or Armbian work.
+        """
+        result = await self._run("command -v apt-get >/dev/null && echo yes || echo no")
+        if str(result.stdout or "").strip() != "yes":
+            raise ServerUnsupportedError(
+                "unsupported_system",
+                host=self._host,
+                system=os_release.get("PRETTY_NAME") or os_release.get("ID") or "?",
+            )
 
     async def _get_os_version(self, os_release: dict[str, str]) -> str | None:
         """Return a human-readable, point-release-precise OS version.
@@ -511,6 +531,14 @@ class ServerConnection:
                 )
 
         list_result = await self._run("apt list --upgradable")
+        if list_result.exit_status != 0:
+            # Without this, a server without apt would always seem up to date.
+            await self._async_require_apt(os_release)
+            raise ServerCommandError(
+                "command_failed",
+                command="apt list --upgradable",
+                error=str(list_result.stderr or "").strip() or f"exit {list_result.exit_status}",
+            )
         packages = _parse_upgradable(str(list_result.stdout or ""))
 
         reboot_result = await self._run(

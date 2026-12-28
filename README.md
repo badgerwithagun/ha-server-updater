@@ -635,7 +635,11 @@ Both amount to full root access.
 ## Requirements on the target server
 
 - Debian, Ubuntu or Proxmox VE (apt-based); see also
-  [Windows Server](#windows-server) and [OPNsense](#opnsense)
+  [Windows Server](#windows-server) and [OPNsense](#opnsense). Derivatives
+  with `apt-get`, such as Raspberry Pi OS, work too. Adding a server without
+  `apt-get` is refused; if a server loses it later (e.g. reinstalled with
+  another distribution), its checks fail and a notice appears under
+  Settings > Repairs.
 - A reachable SSH server
 - `sudo` installed, if `use_sudo` is enabled
 - Optional, for Docker container updates: Docker installed and reachable over SSH

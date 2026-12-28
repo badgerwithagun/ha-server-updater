@@ -77,6 +77,7 @@ from .ssh_client import (
     ServerAuthError,
     ServerConnection,
     ServerHostKeyError,
+    ServerUnsupportedError,
     ServerUpdaterError,
     async_fetch_host_key,
     host_key_file,
@@ -665,6 +666,10 @@ class ServerUpdaterConfigFlow(ConfigFlow, domain=DOMAIN):
                 await conn.async_test_connection()
         except ServerHostKeyError:
             return await self._async_offer_host_key("changed_host_key")
+        except ServerUnsupportedError as err:
+            return self._show_form(
+                {"base": "unsupported_system"}, {"error": async_error_text(self.hass, err)}
+            )
         except ServerUpdaterError as err:
             _LOGGER.warning("Connection test failed: %s", err)
             error = "invalid_auth" if isinstance(err, ServerAuthError) else "cannot_connect"

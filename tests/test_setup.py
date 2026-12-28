@@ -127,3 +127,37 @@ async def test_proxmox_latest_version(hass, servers) -> None:
     await hass.async_block_till_done()
     assert state().attributes["latest_version"] == "Proxmox VE 9.0.11"
     assert state().state == STATE_ON
+
+
+async def test_server_without_apt_raises_a_repair_issue(hass, servers) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    entry, fake = await setup_server(hass, servers)
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    issue_id = f"unsupported_system_{entry.entry_id}"
+
+    # Reinstalled with a system without apt: no longer "up to date".
+    fake.apt = False
+    fake.os_release = 'PRETTY_NAME="Arch Linux"\nID=arch\n'
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not coordinator.last_update_success
+    assert hass.states.get("update.srv_system_packages").state == STATE_UNAVAILABLE
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue.translation_placeholders == {"name": "srv", "system": "Arch Linux"}
+
+    fake.apt = True
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert coordinator.last_update_success
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_failing_apt_list_is_an_error(hass, servers) -> None:
+    entry, fake = await setup_server(hass, servers)
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    fake.failures["^apt list --upgradable$"] = (100, "E: The package lists are damaged")
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not coordinator.last_update_success
+    assert "damaged" in str(coordinator.last_exception)
