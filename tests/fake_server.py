@@ -25,10 +25,18 @@ class FakeContainer:
     restart_policy: str = "unless-stopped"
     digest: str | None = "sha256:" + "a" * 64
     labels: dict[str, str] = field(default_factory=dict)
+    image_labels: dict[str, str] = field(default_factory=dict)
+    # The tag now names a newer image than the one the container was created from.
+    tag_moved: bool = False
     id: str = ""
 
     def __post_init__(self) -> None:
         self.id = self.id or (self.name.encode().hex() + "0" * 12)[:12]
+
+    @property
+    def image_id(self) -> str:
+        """The ID of the image the container was created from."""
+        return "sha256:" + (self.image_ref.encode().hex() + "0" * 64)[:64]
 
 
 @dataclass
@@ -61,6 +69,8 @@ class FakeServer:
         self.btime = 1_700_000_000
         self.needrestart: list[str] | None = None
         self.guests: list[FakeGuest] = []
+        # Image refs or IDs that `docker image inspect` can't find.
+        self.unreadable_images: set[str] = set()
         self.docker = False
         self.containers: list[FakeContainer] = []
         self.compose_files: set[str] = set()
@@ -290,7 +300,10 @@ class FakeServer:
             out.append({
                 "Id": c.id + "f" * 52,
                 "Name": "/" + c.name,
-                "Config": {"Image": c.image_ref, "Labels": c.labels},
+                "Image": c.image_id,
+                # Docker copies the image's labels into the container's at
+                # creation; labels given to the container win.
+                "Config": {"Image": c.image_ref, "Labels": {**c.image_labels, **c.labels}},
                 "State": {"Status": c.state},
                 "HostConfig": {"RestartPolicy": {"Name": c.restart_policy}},
             })
@@ -298,11 +311,14 @@ class FakeServer:
 
     def _docker_image_inspect(self, m):
         ref = m.group(1)
-        c = next(c for c in self.containers if c.image_ref == ref)
+        if ref in self.unreadable_images:
+            return _result(1, "", f"Error: No such image: {ref}")
+        c = next(c for c in self.containers if ref in (c.image_ref, c.image_id))
         repo = ref.split(":")[0]
         return _ok(json.dumps([{
+            "Id": "sha256:" + "c" * 64 if c.tag_moved and ref == c.image_ref else c.image_id,
             "RepoDigests": [f"{repo}@{c.digest}"] if c.digest else [],
-            "Config": {"Labels": {"org.opencontainers.image.source": f"https://example.com/{repo}"}},
+            "Config": {"Labels": {"org.opencontainers.image.source": f"https://example.com/{repo}", **c.image_labels}},
         }]))
 
     def _docker_states(self, m):

@@ -165,6 +165,70 @@ async def test_compose_update(hass, servers, registry) -> None:
     assert [(e.data["action"], e.data["success"]) for e in events] == [("container_update", True)]
 
 
+async def test_compose_labels_inherited_from_image_ignored(hass, servers, registry) -> None:
+    # A container started without Compose inherits its image's labels. An
+    # image carrying Compose labels that name a compose file on the server
+    # must not choose a compose file to run with sudo.
+    fake = FakeServer()
+    fake.docker = True
+    fake.containers = [FakeContainer("planted", "evil:1", image_labels=dict(COMPOSE_LABELS))]
+    fake.compose_files = {"/srv/caddy/compose.yml"}
+    registry["evil:1"] = "sha256:" + "b" * 64
+    await setup_server(hass, servers, fake=fake)
+
+    coordinator = next(iter(hass.data[DOMAIN].values()))["docker"]
+    status = coordinator.containers["planted"]
+    assert status.compose_service is None
+    assert status.compose_config_files == []
+    assert not status.compose_installable
+    assert "com.docker.compose.service" not in status.container.labels
+    assert status.container.labels["org.opencontainers.image.source"] == "https://example.com/evil"
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("update", "install", {"entity_id": "update.planted"}, blocking=True)
+    assert not fake.commands_matching(r"docker compose")
+
+
+async def test_compose_labels_set_by_compose_kept(hass, servers, registry) -> None:
+    # Compose writes its own values over labels inherited from the image.
+    fake = _docker_server()
+    fake.containers[0].image_labels = {
+        "com.docker.compose.project.config_files": "/elsewhere/compose.yml",
+        "com.docker.compose.project.working_dir": "/elsewhere",
+    }
+    registry["caddy:2"] = "sha256:" + "b" * 64
+    await setup_server(hass, servers, fake=fake)
+
+    status = next(iter(hass.data[DOMAIN].values()))["docker"].containers["caddy"]
+    assert status.compose_config_files == ["/srv/caddy/compose.yml"]
+    assert status.compose_working_dir == "/srv/caddy"
+    assert status.compose_installable
+
+
+async def test_compose_labels_dropped_when_creating_image_unreadable(hass, servers, registry) -> None:
+    # The tag now names a newer image and the creating image can't be read:
+    # inherited and real Compose labels can't be told apart, so all are dropped.
+    fake = _docker_server()
+    caddy = fake.containers[0]
+    caddy.tag_moved = True
+    fake.unreadable_images = {caddy.image_id}
+    registry["caddy:2"] = "sha256:" + "b" * 64
+    await setup_server(hass, servers, fake=fake)
+
+    assert fake.commands_matching(rf"docker image inspect {caddy.image_id}")
+    status = next(iter(hass.data[DOMAIN].values()))["docker"].containers["caddy"]
+    assert status.compose_config_files == []
+    assert not status.compose_installable
+
+
+async def test_creating_image_inspected_once_when_tag_matches(hass, servers, registry) -> None:
+    fake = _docker_server()
+    await setup_server(hass, servers, fake=fake)
+    caddy = fake.containers[0]
+    assert len(fake.commands_matching(r"docker image inspect caddy:2$")) == 1
+    assert not fake.commands_matching(rf"docker image inspect {caddy.image_id}")
+
+
 async def test_container_devices_linked_to_server(hass, servers, registry) -> None:
     from homeassistant.helpers import device_registry as dr
 
