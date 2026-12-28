@@ -10,10 +10,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 - **Faster Home Assistant start**: while Home Assistant starts, each server's
   first check leaves out `apt-get update` and the Docker scan with its registry
-  lookups, which Home Assistant would otherwise wait for. The Docker scan runs in
-  the background right away, and a full check with `apt-get update` follows once
-  Home Assistant has started. Servers added or reloaded later are checked fully
-  during setup, as before.
+  lookups, which Home Assistant would otherwise wait for. On Proxmox VE it also
+  leaves out the check for stopped autostart guests (a `pvesh` call per guest
+  list and per stopped guest, about 2 seconds each), so that sensor is unknown
+  until the full check. The Docker scan runs in the background right away, and
+  a full check follows once Home Assistant has started. Servers added or
+  reloaded later are checked fully during setup, as before.
 
 ### Fixed
 
