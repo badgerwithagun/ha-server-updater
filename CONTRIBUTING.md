@@ -1,18 +1,19 @@
 # Contributing
 
-Danke für dein Interesse an diesem Projekt! Issues und Pull Requests sind willkommen.
+Thanks for your interest in this project! Issues and pull requests are welcome,
+preferably in English.
 
-## Entwicklung
+## Development
 
-1. Repository forken und clonen
-2. `custom_components/server_updater` per Symlink oder Kopie in eine
-   Home-Assistant-Testinstanz einbinden (z. B. per
+1. Fork and clone the repository
+2. Symlink or copy `custom_components/server_updater` into a Home Assistant test
+   instance (e.g. a
    [devcontainer](https://developers.home-assistant.io/docs/development_environment)
-   oder einer separaten HA-Instanz in einer VM/Proxmox-Container)
-3. Änderungen vornehmen und gegen mindestens einen echten Debian-, Ubuntu-
-   oder Proxmox-VE-Server testen
+   or a separate HA instance in a VM/Proxmox container)
+3. Make your changes and test them against at least one real system of the kind
+   they affect
 
-## Sanity-Checks vor einem PR
+## Sanity checks before a PR
 
 ```bash
 python3 -m py_compile custom_components/server_updater/*.py
@@ -21,10 +22,10 @@ python3 -m pyflakes custom_components/server_updater/*.py
 
 ## Tests
 
-`tests/` enthält Logiktests gegen einen simulierten Server
-(`tests/fake_server.py`), der die SSH-Befehle der Integration beantwortet
-und seinen Zustand bei Updates, Neustarts und Container-Aktionen ändert.
-Dadurch werden Befehlsaufbau und Auswertung in `ssh_client.py` mitgetestet.
+`tests/` contains logic tests against a simulated server (`tests/fake_server.py`)
+that answers the integration's SSH commands and changes its state on updates,
+reboots and container actions. This way, building commands and parsing their output
+in `ssh_client.py` are tested as well.
 
 ```bash
 python3 -m venv .venv
@@ -32,22 +33,28 @@ python3 -m venv .venv
 .venv/bin/pytest
 ```
 
-Zusätzlich validieren GitHub Actions (`.github/workflows/validate.yml`)
-jeden Push/PR automatisch gegen [hassfest](https://developers.home-assistant.io/docs/creating_integration_manifest/#manifestjson)
-und die [HACS-Anforderungen](https://hacs.xyz/docs/publish/integration/).
+For Windows Server, `tests/test_windows.py` simulates the answers to the PowerShell
+scripts. `tests/windows_e2e.py` runs the scripts themselves on GitHub's Windows
+runners.
 
-## Pull Requests
+GitHub Actions (`.github/workflows/validate.yml`) also validates every pull request
+against
+[hassfest](https://developers.home-assistant.io/docs/creating_integration_manifest/#manifestjson)
+and the [HACS requirements](https://hacs.xyz/docs/publish/integration/).
 
-- Kleine, fokussierte Änderungen bevorzugt
-- `CHANGELOG.md` unter `[Unreleased]` ergänzen
-- Änderungen an der README in `README.md` **und** `README.en.md` eintragen
-- Bei neuen Konfigurationsoptionen: `strings.json` **und** beide Dateien in
-  `translations/` (`de.json`, `en.json`) aktualisieren
+## Pull requests
 
-## Release-Prozess (für Maintainer)
+- Small, focused changes are preferred
+- Add an entry to `CHANGELOG.md` under `[Unreleased]`
+- Make README changes in `README.md` **and** its German translation `README.de.md`.
+  If you don't speak German, say so in the PR and leave the latter out
+- Texts belong in `strings.json` and `translations/en.json` (identical) **and**
+  `translations/de.json`
 
-1. Version in `custom_components/server_updater/manifest.json` erhöhen
+## Release process (for maintainers)
+
+1. Increase the version in `custom_components/server_updater/manifest.json`
    (SemVer)
-2. `CHANGELOG.md` aktualisieren
-3. Git-Tag `vX.Y.Z` erstellen und als GitHub Release veröffentlichen –
-   HACS nutzt Releases, um Nutzern Updates anzuzeigen
+2. Update `CHANGELOG.md`, including the links at the bottom
+3. Create the git tag `vX.Y.Z` and publish it as a GitHub release with English
+   notes. HACS uses releases to show updates to users

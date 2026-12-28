@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.server_updater.const import DOMAIN
-from custom_components.server_updater.ssh_client import ServerConnection
+from custom_components.server_updater.ssh_client import ServerCommandError, ServerConnection
 
 from .fake_server import FakeServer
 
@@ -54,6 +55,7 @@ def patch_ssh(servers, registry):
             raise asyncssh.HostKeyNotVerifiable("Host key is not trusted")
         if server.login_password is not None and password != server.login_password:
             raise asyncssh.PermissionDenied("Permission denied")
+        server.logins += 1
         return SimpleNamespace(
             get_server_host_key=lambda: server.host_key.convert_to_public(),
             abort=lambda: None,
@@ -66,7 +68,20 @@ def patch_ssh(servers, registry):
         self._conn = None
 
     async def _run(self, command, use_sudo=False, timeout=None, env=None):
-        return servers[self._host].run(command, use_sudo=use_sudo, env=env)
+        server = servers[self._host]
+
+        def _breaks(patterns):
+            match = next((p for p in patterns if re.search(p, command)), None)
+            if match:
+                patterns.remove(match)
+            return match
+
+        if not server.reachable or _breaks(server.breaks_before):
+            raise ServerCommandError("command_failed", command=command, error="Connection lost")
+        result = server.run(command, use_sudo=use_sudo, env=env)
+        if _breaks(server.breaks_after):
+            raise ServerCommandError("command_failed", command=command, error="Connection lost")
+        return result
 
     async def _check(session, image_ref, current_digest, timeout):
         latest = registry.get(image_ref)

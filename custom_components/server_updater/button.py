@@ -31,15 +31,22 @@ async def async_setup_entry(
     """Set up buttons for a server."""
     data = hass.data[DOMAIN][entry.entry_id]
     coordinator: ServerUpdaterCoordinator = data["apt"]
-    docker_coordinator: ContainerCoordinator = data["docker"]
-    entities: list[ButtonEntity] = [
-        UpdateButton(coordinator),
-        UpdateAndRebootButton(coordinator),
-        RebootButton(coordinator),
-        RescanContainersButton(entry, docker_coordinator),
-        PruneImagesButton(entry, docker_coordinator),
-    ]
-    async_add_entities(entities)
+    async_add_entities(
+        [
+            UpdateButton(coordinator),
+            UpdateAndRebootButton(coordinator),
+            RebootButton(coordinator),
+        ]
+    )
+    docker_coordinator: ContainerCoordinator | None = data["docker"]
+    if docker_coordinator is None:
+        return
+    async_add_entities(
+        [
+            RescanContainersButton(entry, docker_coordinator),
+            PruneImagesButton(entry, docker_coordinator),
+        ]
+    )
     # needrestart is optional; the button appears once it's installed.
     async_add_entities_when(
         coordinator,

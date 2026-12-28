@@ -1,55 +1,52 @@
-# Hinweise (Legal Notices)
+# Legal notices
 
-## KI-Unterstützung bei der Erstellung
+## Created with AI assistance
 
-Große Teile dieses Projekts (Code, Konfiguration, Dokumentation) wurden mit
-Unterstützung eines KI-Assistenten (Claude Code / Claude, Anthropic) erstellt.
-Das ist auch in der Commit-Historie über den `Co-Authored-By: Claude ...`-
-Trailer nachvollziehbar.
+Large parts of this project (code, configuration, documentation) were created with the
+help of an AI assistant (Claude Code / Claude, Anthropic). This can also be traced in
+the commit history through the `Co-Authored-By: Claude ...` trailer.
 
-Da diese Integration SSH-Zugangsdaten entgegennimmt und mit Root-Rechten
-Befehle (`apt-get`, `reboot`) auf deinen Servern ausführt, wird empfohlen,
-den Code – insbesondere `ssh_client.py` und die Sudo-Befehlskonstruktion in
-`ServerConnection._run` – vor produktivem Einsatz selbst zu lesen und zu
-prüfen, statt der Beschreibung blind zu vertrauen.
+Since this integration takes credentials and runs commands with root or administrator
+rights on your servers, it is recommended to read and review the code yourself before
+using it in production, rather than blindly trusting the description. The places to
+look at first are `ssh_client.py` with the construction of the sudo commands in
+`ServerConnection._run`, and the PowerShell scripts in `windows.py`.
 
-## Kein Zusammenhang zu Drittmarken
+## No affiliation with third-party trademarks
 
-Dieses Projekt ist ein unabhängiges, nicht offizielles Community-Projekt.
-Es besteht keine Verbindung zu und keine Unterstützung durch:
+This project is an independent, unofficial community project. It is not affiliated with
+or endorsed by:
 
-- die Home Assistant Foundation / Open Home Foundation ("Home Assistant"
-  ist eine Marke der jeweiligen Rechteinhaber)
+- the Home Assistant Foundation / Open Home Foundation ("Home Assistant" is a trademark
+  of the respective owners)
 - Canonical Ltd. ("Ubuntu")
-- die Debian-Projektgemeinschaft ("Debian")
+- the Debian project ("Debian")
 - Proxmox Server Solutions GmbH ("Proxmox VE")
+- Deciso B.V. ("OPNsense")
+- Microsoft Corporation ("Windows", "Windows Server")
 
-Alle genannten Namen dienen ausschließlich der technischen Beschreibung der
-unterstützten Zielsysteme.
+All names mentioned serve only to describe the supported target systems.
 
-## Lizenz dieses Projekts
+## License of this project
 
-Der in diesem Repository enthaltene, selbst geschriebene Code steht unter
-der [MIT-Lizenz](LICENSE) ("AS IS", ohne Gewährleistung, siehe dort für den
-vollständigen Haftungsausschluss).
+The original code in this repository is licensed under the [MIT license](LICENSE)
+("AS IS", without warranty; see there for the full disclaimer).
 
-## Lizenzen von Abhängigkeiten
+## Licenses of dependencies
 
-Diese Integration wird nicht mit Home Assistant oder Drittbibliotheken
-ausgeliefert (kein Vendoring) – beide werden von Home Assistant zur
-Laufzeit über `manifest.json`/`requirements.txt` als separate Pakete
-installiert. Für diese gilt jeweils die eigene Lizenz der Autor:innen:
+This integration is not shipped with Home Assistant or third-party libraries (no
+vendoring). Home Assistant installs the libraries at runtime as separate packages
+declared in `manifest.json`. Their authors' own licenses apply to them:
 
-| Abhängigkeit | Lizenz | Hinweis |
+| Dependency | License | Note |
 |---|---|---|
-| [Home Assistant Core](https://github.com/home-assistant/core) | Apache License 2.0 | Wird nur als Laufzeitumgebung/API genutzt, nicht modifiziert oder mitverteilt |
-| [asyncssh](https://github.com/ronf/asyncssh) | EPL-2.0 *oder* GPL-2.0-or-later (nach Wahl) | In `manifest.json` als `requirements` deklariert, wird von pip separat installiert |
+| [Home Assistant Core](https://github.com/home-assistant/core) | Apache License 2.0 | Only used as runtime environment/API, neither modified nor redistributed |
+| [asyncssh](https://github.com/ronf/asyncssh) | EPL-2.0 *or* GPL-2.0-or-later (your choice) | Declared in `requirements` in `manifest.json`, installed separately by pip |
+| [pypsrp](https://github.com/jborean93/pypsrp) | MIT | Declared in `requirements` in `manifest.json`, installed separately by pip |
 
-## Haftungsausschluss
+## Disclaimer
 
-Diese Software führt auf Wunsch destruktive/systemverändernde Aktionen
-(Paket-Updates, Neustarts) auf von dir konfigurierten Servern aus. Teste sie
-zunächst auf unkritischen Systemen und stelle sicher, dass aktuelle Backups
-vorhanden sind, bevor du sie gegen produktive Server einsetzt. Es besteht,
-wie in der [MIT-Lizenz](LICENSE) festgehalten, keinerlei Gewährleistung oder
-Haftung der Autor:innen.
+On request, this software performs destructive/system-changing actions (updates,
+reboots) on servers you configure. Test it on non-critical systems first, and make sure
+you have current backups before using it on production servers. As stated in the
+[MIT license](LICENSE), the authors give no warranty and accept no liability.

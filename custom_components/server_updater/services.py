@@ -24,6 +24,7 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
     Unauthorized,
+    UnknownUser,
 )
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -65,12 +66,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's actions."""
 
     async def _async_run_maintenance(call: ServiceCall) -> ServiceResponse:
-        # Not async_register_admin_service: before 2025.6 it can't return responses.
-        # Automations have no user and stay allowed.
-        if call.context.user_id:
-            user = await hass.auth.async_get_user(call.context.user_id)
-            if user is None or not user.is_admin:
-                raise Unauthorized(context=call.context)
+        await _async_require_admin(hass, call)
         entry_ids = _resolve_entry_ids(hass, call.data.get(ATTR_SERVERS))
         results = [
             await _async_maintain(hass, entry_id, call.data) for entry_id in entry_ids
@@ -97,14 +93,34 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
 
 
+async def _async_require_admin(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Refuse calls by users who aren't administrators.
+
+    Same rule as Home Assistant's async_register_admin_service, which can't
+    register actions with a response before 2025.6. Automations have no user.
+    """
+    if call.context.user_id is None:
+        return
+    user = await hass.auth.async_get_user(call.context.user_id)
+    if user is None:
+        raise UnknownUser(context=call.context)
+    if not user.is_admin:
+        raise Unauthorized(context=call.context)
+
+
 def _resolve_entry_ids(hass: HomeAssistant, device_ids: list[str] | None) -> list[str]:
     """Map selected devices (server or container devices) to loaded config entries.
 
-    Without a selection, all loaded servers are maintained.
+    Without a selection, all loaded Linux servers are maintained. Windows servers
+    have to be selected.
     """
     loaded = hass.data.get(DOMAIN, {})
     if not device_ids:
-        return list(loaded)
+        # OPNsense reboots on its own and takes the network down with it, so
+        # it must not be swept up in maintenance of "all servers". Neither
+        # must a Windows server: a reboot of e.g. a domain controller or
+        # Hyper-V host affects others, so it has to be asked for.
+        return [e for e, data in loaded.items() if data["apt"].is_linux]
 
     registry = dr.async_get(hass)
     entry_ids: list[str] = []
@@ -116,6 +132,10 @@ def _resolve_entry_ids(hass: HomeAssistant, device_ids: list[str] | None) -> lis
                 translation_domain=DOMAIN,
                 translation_key="device_without_server",
                 translation_placeholders={"device_id": device_id},
+            )
+        if any(loaded[e]["apt"].is_opnsense for e in matches):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="opnsense_no_maintenance"
             )
         entry_ids.extend(e for e in matches if e not in entry_ids)
     return entry_ids
@@ -140,7 +160,8 @@ async def _async_maintain(
 ) -> dict[str, Any]:
     data = hass.data[DOMAIN][entry_id]
     apt: ServerUpdaterCoordinator = data["apt"]
-    docker: ContainerCoordinator = data["docker"]
+    # None for Windows.
+    docker: ContainerCoordinator | None = data["docker"]
     reboot_mode = options.get(ATTR_REBOOT, REBOOT_IF_REQUIRED)
 
     result: dict[str, Any] = {
@@ -162,7 +183,7 @@ async def _async_maintain(
             await apt.async_apply_updates(reboot=False)
             result["packages_updated"] = count
 
-        if options.get(ATTR_UPDATE_CONTAINERS):
+        if docker and options.get(ATTR_UPDATE_CONTAINERS):
             pending = [
                 name
                 for name, status in docker.containers.items()
@@ -172,7 +193,7 @@ async def _async_maintain(
                 await docker.async_install_update(name)
                 result["containers_updated"].append(name)
 
-        if options.get(ATTR_PRUNE_IMAGES) and docker.docker_available:
+        if docker and options.get(ATTR_PRUNE_IMAGES) and docker.docker_available:
             await docker.async_prune_images()
             result["images_pruned"] = True
 

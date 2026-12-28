@@ -10,7 +10,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.server_updater.const import CONF_HOST_KEY, DOMAIN
-from custom_components.server_updater.ssh_client import host_key_fingerprint
+from custom_components.server_updater.ssh_client import host_key_file, host_key_fingerprint
 
 from .conftest import setup_server
 from .fake_server import FakeServer, new_host_key, public_key
@@ -26,6 +26,25 @@ USER_INPUT = {
     "use_sudo": True,
     "sudo_password": "",
 }
+
+
+async def start_linux_flow(hass, user_input=USER_INPUT):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "linux"}
+    )
+    return await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+
+
+async def accept_host_key(hass, result, accept=True):
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"accept_new_host_key": accept}
+    )
+
+
+def fingerprint(fake) -> str:
+    return host_key_fingerprint(public_key(fake.host_key))
 
 
 def reconfigure_input(**changes) -> dict:
@@ -44,79 +63,156 @@ def reconfigure_input(**changes) -> dict:
     return data
 
 
-async def start_user_flow(hass) -> dict:
-    """Submit the add-server form once, up to the host key confirmation."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    return await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
-
-
-async def test_user_flow_confirms_and_pins_host_key(hass, servers) -> None:
+async def test_first_host_key_must_be_confirmed(hass, servers) -> None:
     fake = servers["web"] = FakeServer()
-    # Would be reported as invalid_auth if the password were sent.
-    fake.login_password = "other"
-    result = await start_user_flow(hass)
+    result = await start_linux_flow(hass)
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "host_key_unconfirmed"}
-    assert result["description_placeholders"]["fingerprint"] == host_key_fingerprint(
-        public_key(fake.host_key)
-    )
-    assert "accept_new_host_key" in result["data_schema"].schema
+    assert result["step_id"] == "new_host_key"
+    assert result["description_placeholders"] == {
+        "host": "web:22",
+        "fingerprint": fingerprint(fake),
+        "command": "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub",
+    }
 
-    # Submitting again without ticking the box doesn't send it either.
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
-    assert result["errors"] == {"base": "host_key_unconfirmed"}
-    assert fake.commands == []
+    result = await accept_host_key(hass, result, accept=False)
+    assert result["errors"] == {"base": "host_key_not_accepted"}
+    # Credentials weren't sent so far.
+    assert fake.logins == 0
 
-    fake.login_password = "secret"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
-    )
+    result = await accept_host_key(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HOST_KEY] == public_key(fake.host_key)
     assert "accept_new_host_key" not in result["data"]
     assert result["result"].unique_id == "web:22:ha"
 
 
-async def test_user_flow_rejects_key_swapped_after_confirmation(hass, servers) -> None:
-    fake = servers["web"] = FakeServer()
-    result = await start_user_flow(hass)
-    fake.host_key = new_host_key()
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
-    )
-    assert result["errors"] == {"base": "host_key_changed"}
-    assert result["description_placeholders"]["fingerprint"] == host_key_fingerprint(
-        public_key(fake.host_key)
-    )
-    assert fake.commands == []
-
-
-async def test_user_flow_unreachable(hass, servers) -> None:
-    result = await start_user_flow(hass)
-    assert result["errors"] == {"base": "cannot_connect"}
-    assert result["description_placeholders"]["error"] == "Timed out connecting to web:22"
-
-
-async def test_user_flow_invalid_auth(hass, servers) -> None:
+async def test_wrong_password_does_not_ask_for_the_host_key_again(hass, servers) -> None:
     fake = servers["web"] = FakeServer()
     fake.login_password = "other"
-    result = await start_user_flow(hass)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
-    )
+    result = await accept_host_key(hass, await start_linux_flow(hass))
     assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "linux"
     assert result["errors"] == {"base": "invalid_auth"}
-
-
-async def test_user_flow_sudo_not_allowed(hass, servers) -> None:
-    fake = servers["web"] = FakeServer()
-    fake.failures["apt-get --version"] = (1, "sudo: a password is required")
-    result = await start_user_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, "accept_new_host_key": True}
+        result["flow_id"], {**USER_INPUT, "password": "other"}
     )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_confirmation_only_counts_for_the_address_shown(hass, servers) -> None:
+    servers["web"] = FakeServer()
+    servers["web"].login_password = "other"
+    other = servers["db"] = FakeServer()
+    result = await accept_host_key(hass, await start_linux_flow(hass))
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, "host": "db"}
+    )
+    assert result["step_id"] == "new_host_key"
+    assert result["description_placeholders"]["fingerprint"] == fingerprint(other)
+    assert other.logins == 0
+
+
+async def test_first_host_key_swapped_after_confirmation(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    result = await start_linux_flow(hass)
+    fake.host_key = new_host_key()
+    result = await accept_host_key(hass, result)
+    assert result["step_id"] == "changed_host_key"
+    assert result["description_placeholders"]["fingerprint"] == fingerprint(fake)
+    assert fake.logins == 0
+
+
+async def test_new_server_unreachable(hass, servers) -> None:
+    result = await start_linux_flow(hass)
+    assert result["step_id"] == "linux"
     assert result["errors"] == {"base": "cannot_connect"}
-    assert "can't run apt-get with sudo" in result["description_placeholders"]["error"]
+
+
+async def test_sudo_is_checked_with_an_allowed_command(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    fake.failures["^apt-get --version$"] = (1, "sudo: a password is required")
+    result = await accept_host_key(hass, await start_linux_flow(hass))
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert "sudo" in result["description_placeholders"]["error"]
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "file"),
+    [
+        ("ssh-ed25519", "ssh_host_ed25519_key.pub"),
+        ("ecdsa-sha2-nistp256", "ssh_host_ecdsa_key.pub"),
+        ("ssh-rsa", "ssh_host_rsa_key.pub"),
+    ],
+)
+def test_host_key_file(algorithm, file) -> None:
+    key = asyncssh.generate_private_key(algorithm)
+    assert host_key_file(public_key(key)) == f"/etc/ssh/{file}"
+
+
+# --- key file ----------------------------------------------------------------
+
+
+async def test_key_file(hass, servers, tmp_path) -> None:
+    servers["web"] = FakeServer()
+    key = tmp_path / "id"
+    user_input = {**USER_INPUT, "password": "", "private_key_file": str(key)}
+
+    result = await accept_host_key(hass, await start_linux_flow(hass, user_input))
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert str(key) in result["description_placeholders"]["error"]
+
+    key.write_bytes(asyncssh.generate_private_key("ssh-ed25519").export_private_key())
+    both = {**user_input, "private_key": key.read_text()}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], both)
+    assert result["errors"] == {"base": "key_and_key_file"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    assert entry.data["private_key"] == ""
+    assert entry.state is ConfigEntryState.LOADED
+
+    # Read again on every connection.
+    key.write_text("broken")
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+
+
+async def test_key_file_replaces_stored_key_and_can_be_removed(hass, servers) -> None:
+    entry, _ = await setup_server(hass, servers)
+    key = asyncssh.generate_private_key("ssh-ed25519").export_private_key().decode()
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "private_key": key})
+    path = Path(hass.config.path("server_updater_test_key"))
+    path.write_text(key)
+    try:
+        result = await entry.start_reconfigure_flow(hass)
+        # Relative paths start at the configuration folder.
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], reconfigure_input(private_key_file=path.name)
+        )
+        await hass.async_block_till_done()
+    finally:
+        path.unlink()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["private_key_file"] == path.name
+    assert entry.data["private_key"] == ""
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], reconfigure_input()
+    )
+    assert result["errors"] == {"base": "auth_required"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], reconfigure_input(password="pw")
+    )
+    await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert not entry.data["private_key_file"]
+
+
+# --- existing servers ----------------------------------------------------------
 
 
 async def test_existing_entry_gets_host_key_pinned_without_reload(hass, servers) -> None:
@@ -146,17 +242,12 @@ async def test_changed_host_key_starts_reauth_and_requires_confirmation(hass, se
     result = await hass.config_entries.flow.async_configure(
         flow_id, {"username": "ha", "password": "secret", "use_sudo": True}
     )
-    assert result["errors"] == {"base": "host_key_changed"}
-    expected = host_key_fingerprint(public_key(fake.host_key))
-    assert result["description_placeholders"]["fingerprint"] == expected
-    assert "accept_new_host_key" in result["data_schema"].schema
+    assert result["step_id"] == "changed_host_key"
+    assert result["description_placeholders"]["fingerprint"] == fingerprint(fake)
     assert len(fake.commands) == commands_before
     assert entry.data[CONF_HOST_KEY] == old_key
 
-    result = await hass.config_entries.flow.async_configure(
-        flow_id,
-        {"username": "ha", "password": "secret", "use_sudo": True, "accept_new_host_key": True},
-    )
+    result = await accept_host_key(hass, result)
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
@@ -224,16 +315,16 @@ async def test_reconfigure_other_machine_requires_confirmation(hass, servers) ->
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], reconfigure_input(password="pw", host="new-host")
     )
-    assert result["errors"] == {"base": "host_key_changed"}
+    assert result["step_id"] == "changed_host_key"
     assert other.commands == []
     assert entry.data["host"] == "srv"
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], reconfigure_input(password="pw", host="new-host", accept_new_host_key=True)
-    )
+    result = await accept_host_key(hass, result)
     await hass.async_block_till_done()
     assert result["reason"] == "reconfigure_successful"
     assert entry.data["host"] == "new-host"
+    # Entered before the confirmation, not lost by it.
+    assert entry.data["password"] == "pw"
     assert entry.data[CONF_HOST_KEY] == public_key(other.host_key)
 
 
@@ -246,13 +337,9 @@ async def test_reconfigure_rejects_key_swapped_after_confirmation(hass, servers)
     )
     # The key changes again between showing and confirming the fingerprint.
     other.host_key = new_host_key()
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], reconfigure_input(password="pw", host="new-host", accept_new_host_key=True)
-    )
-    assert result["errors"] == {"base": "host_key_changed"}
-    assert result["description_placeholders"]["fingerprint"] == host_key_fingerprint(
-        public_key(other.host_key)
-    )
+    result = await accept_host_key(hass, result)
+    assert result["step_id"] == "changed_host_key"
+    assert result["description_placeholders"]["fingerprint"] == fingerprint(other)
     assert entry.data["host"] == "srv"
 
 
@@ -271,72 +358,3 @@ async def test_reconfigure_duplicate_and_unreachable(hass, servers) -> None:
     )
     assert result["errors"] == {"base": "cannot_connect"}
     assert entry.data["host"] == "srv"
-
-
-def _write_key(hass, name: str) -> None:
-    Path(hass.config.path(name)).write_bytes(
-        asyncssh.generate_private_key("ssh-ed25519").export_private_key()
-    )
-
-
-@pytest.fixture
-def config_dir(hass, tmp_path):
-    hass.config.config_dir = str(tmp_path)
-
-
-async def test_key_file_is_not_stored(hass, servers, config_dir) -> None:
-    servers["web"] = FakeServer()
-    _write_key(hass, "id")
-    user_input = {**USER_INPUT, "password": "", "private_key_file": "id"}
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    for accept in ({}, {"accept_new_host_key": True}):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {**user_input, **accept}
-        )
-    await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["result"].state is ConfigEntryState.LOADED
-    assert result["data"]["private_key_file"] == "id"
-    assert result["data"]["private_key"] == ""
-
-
-async def test_key_and_key_file_are_exclusive(hass, servers) -> None:
-    fake = servers["web"] = FakeServer()
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, "private_key": "key", "private_key_file": "id"}
-    )
-    assert result["errors"] == {"base": "key_and_key_file"}
-    # Emptying the pasted key (the frontend then leaves the field out) resolves it.
-    remaining = {k: v for k, v in USER_INPUT.items() if k != "private_key"}
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**remaining, "private_key_file": "id"}
-    )
-    assert result["errors"] == {"base": "host_key_unconfirmed"}
-    assert fake.commands == []
-
-
-async def test_reconfigure_switches_between_key_and_file(hass, servers, config_dir) -> None:
-    entry, _ = await setup_server(hass, servers)
-    pasted = asyncssh.generate_private_key("ssh-ed25519").export_private_key().decode()
-    _write_key(hass, "id")
-
-    async def reconfigure(**changes) -> None:
-        result = await entry.start_reconfigure_flow(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], reconfigure_input(**changes)
-        )
-        await hass.async_block_till_done()
-        assert result["reason"] == "reconfigure_successful"
-
-    await reconfigure(private_key=pasted)
-    assert entry.data["private_key"] == pasted
-
-    # The pasted key must not stay behind in the storage.
-    await reconfigure(private_key_file="id")
-    assert "private_key" not in entry.data
-    assert entry.data["private_key_file"] == "id"
-
-    await reconfigure(private_key=pasted)
-    assert entry.data["private_key"] == pasted
-    assert entry.data["private_key_file"] == ""

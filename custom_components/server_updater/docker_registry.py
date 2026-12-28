@@ -9,14 +9,18 @@ guessed at.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import re
-from collections.abc import AsyncIterator, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import aiohttp
 from yarl import URL
+
+from .const import REGISTRY_MAX_REDIRECTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,9 +41,6 @@ MANIFEST_ACCEPT_HEADERS = ", ".join(
 _WWW_AUTHENTICATE_RE = re.compile(
     r'Bearer\s+realm="(?P<realm>[^"]+)"(?:,\s*service="(?P<service>[^"]+)")?'
 )
-
-
-MAX_REDIRECTS = 5
 
 
 class RegistryError(Exception):
@@ -91,48 +92,56 @@ def parse_image_reference(ref: str) -> ImageReference:
     return ImageReference(registry=registry, repository=repository, tag=tag, digest=digest)
 
 
-@asynccontextmanager
+@dataclass
+class _Response:
+    status: int
+    headers: Mapping[str, str]
+    body: bytes
+
+    def json(self) -> dict[str, Any]:
+        try:
+            data = json.loads(self.body)
+        except ValueError as err:
+            raise RegistryError(f"Invalid JSON: {err}") from err
+        if not isinstance(data, dict):
+            raise RegistryError("Unexpected JSON")
+        return data
+
+
 async def _async_get(
     session: aiohttp.ClientSession,
     url: str,
-    timeout: int,
-    params: Mapping[str, str] | None = None,
-    headers: Mapping[str, str] | None = None,
-) -> AsyncIterator[aiohttp.ClientResponse]:
-    """GET a URL, following redirects only over HTTPS.
+    timeout: float,
+    params: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
+) -> _Response:
+    """GET a URL over HTTPS only, including every redirect.
 
-    URLs come from image references and registry responses. Without this, a
-    registry could point Home Assistant at plain-HTTP (e.g. internal) URLs.
+    Auth endpoints and redirects are chosen by the registry, so aiohttp must
+    not follow them on its own: that would also lead to plain-HTTP URLs, e.g.
+    of devices in the home network. The timeout covers all redirects together.
     """
+    headers = dict(headers or {})
     try:
         target = URL(url)
+        if params:
+            target = target.update_query(params)
+        async with asyncio.timeout(timeout):
+            for _ in range(REGISTRY_MAX_REDIRECTS + 1):
+                if target.scheme != "https" or not target.host:
+                    raise RegistryError(f"Not an HTTPS address: {target}")
+                async with session.get(
+                    target, headers=headers, allow_redirects=False
+                ) as resp:
+                    location = resp.headers.get("Location")
+                    if resp.status not in (301, 302, 303, 307, 308) or not location:
+                        return _Response(resp.status, resp.headers, await resp.read())
+                redirected = target.join(URL(location))
+                if redirected.origin() != target.origin():
+                    headers.pop("Authorization", None)
+                target = redirected
     except ValueError as err:
-        raise RegistryError(f"Invalid URL {url}") from err
-    headers = dict(headers or {})
-    for _ in range(MAX_REDIRECTS + 1):
-        if target.scheme != "https":
-            raise RegistryError(f"Refusing non-HTTPS URL {target}")
-        async with session.get(
-            target,
-            params=params,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout),
-            allow_redirects=False,
-        ) as resp:
-            location = resp.headers.get("Location")
-            if resp.status not in (301, 302, 303, 307, 308) or not location:
-                yield resp
-                return
-        try:
-            redirect = target.join(URL(location))
-            same_origin = redirect.origin() == target.origin()
-        except ValueError as err:
-            raise RegistryError(f"Invalid redirect from {target}: {location}") from err
-        if not same_origin:
-            # The token is only meant for the registry that asked for it.
-            headers = {k: v for k, v in headers.items() if k != "Authorization"}
-        # The redirect's URL already contains the query it needs.
-        target, params = redirect, None
+        raise RegistryError(f"Invalid address from the registry: {err}") from err
     raise RegistryError(f"Too many redirects from {url}")
 
 
@@ -142,10 +151,10 @@ async def _async_get_bearer_token(
     params = {"scope": f"repository:{repository}:pull"}
     if service:
         params["service"] = service
-    async with _async_get(session, realm, timeout, params=params) as resp:
-        if resp.status != 200:
-            raise RegistryError(f"Token request to {realm} failed ({resp.status})")
-        data = await resp.json()
+    resp = await _async_get(session, realm, timeout, params=params)
+    if resp.status != 200:
+        raise RegistryError(f"Token request to {realm} failed ({resp.status})")
+    data = resp.json()
     token = data.get("token") or data.get("access_token")
     if not token:
         raise RegistryError(f"No access token in the response from {realm}")
@@ -179,15 +188,14 @@ async def async_get_remote_digest(
         headers["Authorization"] = f"Bearer {token}"
 
     manifest_url = f"https://{api_host}/v2/{image.repository}/manifests/{image.tag}"
-    async with _async_get(session, manifest_url, timeout, headers=headers) as resp:
-        if resp.status != 200:
-            raise RegistryError(
-                f"Manifest request for {image.repository}:{image.tag} failed "
-                f"({resp.status})"
-            )
-        digest = resp.headers.get("Docker-Content-Digest")
-        content_type = resp.headers.get("Content-Type", "")
-        body = await resp.json()
+    resp = await _async_get(session, manifest_url, timeout, headers=headers)
+    if resp.status != 200:
+        raise RegistryError(
+            f"Manifest request for {image.repository}:{image.tag} failed ({resp.status})"
+        )
+    digest = resp.headers.get("Docker-Content-Digest")
+    content_type = resp.headers.get("Content-Type", "")
+    body = resp.json()
 
     if digest is None:
         raise RegistryError("Registry did not send a Docker-Content-Digest header")
@@ -198,12 +206,12 @@ async def async_get_remote_digest(
 async def _async_discover_auth(
     session: aiohttp.ClientSession, api_host: str, timeout: int
 ) -> tuple[str | None, str | None]:
-    async with _async_get(session, f"https://{api_host}/v2/", timeout) as resp:
-        if resp.status == 200:
-            return None, None
-        if resp.status != 401:
-            raise RegistryError(f"Registry {api_host} not reachable ({resp.status})")
-        challenge = resp.headers.get("WWW-Authenticate", "")
+    resp = await _async_get(session, f"https://{api_host}/v2/", timeout)
+    if resp.status == 200:
+        return None, None
+    if resp.status != 401:
+        raise RegistryError(f"Registry {api_host} not reachable ({resp.status})")
+    challenge = resp.headers.get("WWW-Authenticate", "")
 
     match = _WWW_AUTHENTICATE_RE.search(challenge)
     if not match:

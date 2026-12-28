@@ -1,49 +1,58 @@
-name: Fehlerbericht
-description: Einen Fehler in der Server-Updater-Integration melden
+name: Bug report
+description: Report a bug in the Server Updater integration
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Danke, dass du dir die Zeit nimmst, einen Fehler zu melden!
+        Thanks for taking the time to report a bug! English is preferred, German is fine too.
   - type: input
     id: version
     attributes:
-      label: Integrationsversion
-      description: Siehe Einstellungen → Geräte & Dienste → Server Updater
-      placeholder: "0.1.0"
+      label: Integration version
+      description: See Settings → Devices & services → Server Updater
+      placeholder: "0.12.0"
     validations:
       required: true
   - type: input
     id: ha-version
     attributes:
-      label: Home Assistant Version
-      placeholder: "2024.3.3"
+      label: Home Assistant version
+      placeholder: "2026.12.3"
     validations:
       required: true
   - type: dropdown
     id: os
     attributes:
-      label: Betriebssystem des Zielservers
+      label: Operating system of the target server
       options:
         - Debian
         - Ubuntu
         - Proxmox VE
-        - Anderes (apt-basiert)
+        - Windows Server
+        - OPNsense
+        - Other (apt-based)
     validations:
       required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: Version of the operating system
+      placeholder: "Debian 13, Windows Server 2022, ..."
+    validations:
+      required: false
   - type: textarea
     id: what-happened
     attributes:
-      label: Was ist passiert?
-      description: Erwartetes vs. tatsächliches Verhalten
+      label: What happened?
+      description: Expected vs. actual behaviour
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Relevante Logs
+      label: Relevant logs
       description: |
-        Einstellungen → System → Protokolle, gefiltert nach `server_updater`.
-        Sensible Daten (Hostnamen, Passwörter) bitte vorher entfernen.
+        Settings → System → Logs, filtered by `server_updater`.
+        Please remove sensitive data (host names, passwords) first.
       render: text

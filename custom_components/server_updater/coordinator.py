@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any
@@ -25,11 +25,13 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from .const import (
     BOOT_TIME_TOLERANCE,
     CONF_HOST_KEY,
+    CONF_PENDING_UPGRADE,
     CONF_PRIVATE_KEY,
     CONF_PRIVATE_KEY_FILE,
     CONF_PRIVATE_KEY_PASSPHRASE,
     CONF_REFRESH_APT_CACHE,
     CONF_SUDO_PASSWORD,
+    CONF_SYSTEM,
     CONF_USE_SUDO,
     DEFAULT_REFRESH_APT_CACHE,
     DEFAULT_USE_SUDO,
@@ -38,7 +40,12 @@ from .const import (
     REBOOT_REFRESH_DELAY,
     REBOOT_RETRY_INTERVAL,
     REBOOT_WATCH_TIMEOUT,
+    SYSTEM_OPNSENSE,
+    SYSTEM_WINDOWS,
+    UPGRADE_UNIT_TIMEOUT,
+    WINDOWS_REBOOT_WATCH_TIMEOUT,
 )
+from .opnsense import OPNsenseConnection
 from .reporting import async_report
 from .ssh_client import (
     ServerAuthError,
@@ -49,8 +56,11 @@ from .ssh_client import (
     split_restartable_services,
 )
 from .texts import async_text
+from .windows import WindowsConnection
 
 _LOGGER = logging.getLogger(__name__)
+
+Connection = ServerConnection | OPNsenseConnection | WindowsConnection
 
 
 def _translation(err: ServerUpdaterError) -> dict[str, Any]:
@@ -60,6 +70,12 @@ def _translation(err: ServerUpdaterError) -> dict[str, Any]:
         "translation_key": err.translation_key,
         "translation_placeholders": err.translation_placeholders,
     }
+
+
+def key_file_path(hass: HomeAssistant, data: Mapping[str, Any]) -> str | None:
+    """Path of the configured key file; relative ones start at the config folder."""
+    path = data.get(CONF_PRIVATE_KEY_FILE)
+    return hass.config.path(path) if path else None
 
 
 class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
@@ -80,21 +96,39 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         # the reboot watch gave up).
         self.rebooting = False
         self.reboot_issue_placeholders: dict[str, str] = {}
+        # Entries with an upgrade being followed; outlives reloads of the entry.
+        self._upgrading: set[str] = hass.data.setdefault(f"{DOMAIN}_upgrading", set())
         self._cancel_delayed_refresh: Callable[[], None] | None = None
-        self._boot_time_before_reboot: int | None = None
+        self._reboot_requested: datetime | None = None
         self._reboot_deadline: datetime | None = None
         entry.async_on_unload(self._async_cancel_delayed_refresh)
 
-    def build_connection(self) -> ServerConnection:
+    @property
+    def is_opnsense(self) -> bool:
+        return self.entry.data.get(CONF_SYSTEM) == SYSTEM_OPNSENSE
+
+    @property
+    def is_windows(self) -> bool:
+        return self.entry.data.get(CONF_SYSTEM) == SYSTEM_WINDOWS
+
+    @property
+    def is_linux(self) -> bool:
+        return not self.is_opnsense and not self.is_windows
+
+    def build_connection(
+        self, on_upgrade_pending: Callable[[bool], None] | None = None
+    ) -> Connection:
         data = self.entry.data
-        key_file = data.get(CONF_PRIVATE_KEY_FILE)
+        if self.is_opnsense:
+            return OPNsenseConnection.from_data(self.hass, data)
+        if self.is_windows:
+            return WindowsConnection(self.hass, data, on_upgrade_pending)
         return ServerConnection(
             host=data[CONF_HOST],
             port=data.get(CONF_PORT, 22),
             username=data[CONF_USERNAME],
             password=data.get(CONF_PASSWORD),
             private_key=data.get(CONF_PRIVATE_KEY),
-            private_key_file=self.hass.config.path(key_file) if key_file else None,
             private_key_passphrase=data.get(CONF_PRIVATE_KEY_PASSPHRASE),
             use_sudo=data.get(CONF_USE_SUDO, DEFAULT_USE_SUDO),
             sudo_password=data.get(CONF_SUDO_PASSWORD),
@@ -103,6 +137,8 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
             ),
             host_key=data.get(CONF_HOST_KEY),
             on_host_key_learned=self._async_pin_host_key,
+            private_key_file=key_file_path(self.hass, data),
+            on_upgrade_pending=on_upgrade_pending,
         )
 
     def _async_pin_host_key(self, host_key: str) -> None:
@@ -115,23 +151,51 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         )
 
     async def _async_update_data(self) -> UpdateCheckResult:
+        if not self.is_linux and self.busy and self.data is not None:
+            # OPNsense and Windows run one update operation at a time, so a check
+            # can't run during an update; it follows once that is finished.
+            return self.data
         try:
             async with self.build_connection() as conn:
                 result = await conn.async_check_updates()
         except (ServerAuthError, ServerHostKeyError) as err:
+            if self.is_windows and self.rebooting:
+                # Logging in fails until the domain can be reached again.
+                raise UpdateFailed(**_translation(err)) from err
             # Starts the reauthentication flow (Settings > Devices & services).
             raise ConfigEntryAuthFailed(**_translation(err)) from err
         except ServerUpdaterError as err:
             raise UpdateFailed(**_translation(err)) from err
-        previous = self.data.boot_time if self.data else None
-        if (
-            previous is not None
-            and result.boot_time is not None
-            and abs(result.boot_time - previous) <= BOOT_TIME_TOLERANCE
-        ):
-            result.boot_time = previous
+        self._async_steady_boot_time(result)
         self._async_update_reboot_issue(result)
+        if self._pending_upgrade and self.entry.entry_id not in self._upgrading:
+            # Home Assistant was restarted or lost the connection during an
+            # upgrade. Ends with the entry; the next check then starts over.
+            self.entry.async_create_background_task(
+                self.hass, self._async_finish_upgrade(), f"{self.name}_finish_upgrade"
+            )
         return result
+
+    def _async_steady_boot_time(self, result: UpdateCheckResult) -> None:
+        """Keep the known boot time unless the server really was restarted."""
+        known = self.data.boot_time if self.data else None
+        if known is None or result.boot_time is None or self.rebooting:
+            return
+        if abs(result.boot_time - known) <= BOOT_TIME_TOLERANCE:
+            result.boot_time = known
+
+    @property
+    def _pending_upgrade(self) -> dict[str, Any] | None:
+        return self.entry.data.get(CONF_PENDING_UPGRADE)
+
+    def _async_set_pending_upgrade(self, pending: dict[str, Any] | None) -> None:
+        if self.hass.config_entries.async_get_entry(self.entry.entry_id) is None:
+            # The server was removed meanwhile.
+            return
+        data = {k: v for k, v in self.entry.data.items() if k != CONF_PENDING_UPGRADE}
+        if pending is not None:
+            data[CONF_PENDING_UPGRADE] = pending
+        self.hass.config_entries.async_update_entry(self.entry, data=data)
 
     @property
     def reboot_issue_id(self) -> str:
@@ -147,6 +211,8 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
             return
 
         reasons = []
+        if self.is_windows:
+            reasons.append(async_text(self.hass, "reboot_reason_windows"))
         if result.kernel_reboot_required:
             reasons.append(
                 async_text(
@@ -203,46 +269,81 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
     async def async_apply_updates(self, reboot: bool) -> None:
         """Apply updates and optionally reboot, then refresh state."""
         package_count = self.data.update_count if self.data else None
+
+        def _async_upgrade_pending(pending: bool) -> None:
+            self._async_set_pending_upgrade(
+                {
+                    "started": dt_util.utcnow().timestamp(),
+                    "packages": package_count,
+                    "reboot": reboot,
+                }
+                if pending
+                else None
+            )
+
+        await self._async_upgrade(
+            self.build_connection(_async_upgrade_pending),
+            # OPNsense returns whether it reboots, which it does by itself.
+            lambda conn: conn.async_apply_updates(),
+            reboot,
+            package_count,
+        )
+
+    async def _async_finish_upgrade(self) -> None:
+        """Follow an upgrade whose outcome Home Assistant missed so far."""
+        pending = self._pending_upgrade
+        if pending is None:
+            return
+        _LOGGER.info("Checking the outcome of the last upgrade of %s", self.entry.title)
+        started = dt_util.utc_from_timestamp(pending["started"])
+        # Don't surprise with a reboot that was requested long ago.
+        recent = dt_util.utcnow() - started < timedelta(seconds=UPGRADE_UNIT_TIMEOUT)
+        try:
+            await self._async_upgrade(
+                self.build_connection(lambda _: self._async_set_pending_upgrade(None)),
+                lambda conn: conn.async_finish_upgrade(),
+                pending["reboot"] and recent,
+                pending["packages"],
+            )
+        except ServerUpdaterError:
+            # Already logged and reported.
+            pass
+
+    async def _async_upgrade(
+        self,
+        connection: Connection,
+        run: Callable[[Any], Awaitable[bool | None]],
+        reboot: bool,
+        package_count: int | None,
+    ) -> None:
         async with self._async_busy():
+            self._upgrading.add(self.entry.entry_id)
             try:
-                async with self.build_connection() as conn:
-                    await conn.async_apply_updates()
-                    if reboot:
+                async with connection as conn:
+                    rebooting = bool(await run(conn))
+                    self._reboot_requested = dt_util.utcnow()
+                    if reboot and not rebooting:
                         await conn.async_reboot()
+                        rebooting = True
             except ServerUpdaterError as err:
                 _LOGGER.error("Update of %s failed: %s", self.entry.title, err)
                 async_report(self.hass, self.entry, "update", err)
                 raise
+            finally:
+                self._upgrading.discard(self.entry.entry_id)
 
         async_report(self.hass, self.entry, "update", packages=package_count)
-        if reboot:
+        if rebooting:
             self._async_start_reboot_watch()
         else:
             await self.async_request_refresh()
-
-    async def async_finish_upgrade(self) -> None:
-        """Follow an upgrade that was running when Home Assistant stopped."""
-        err: ServerUpdaterError | None = None
-        async with self._async_busy():
-            try:
-                async with self.build_connection() as conn:
-                    result = await conn.async_finish_upgrade()
-                if result.exit_status != 0:
-                    err = ServerUpdaterError(
-                        "command_failed", command="apt-get dist-upgrade", error=result.stderr
-                    )
-            except ServerUpdaterError as caught:
-                err = caught
-        if err:
-            _LOGGER.error("Update of %s failed: %s", self.entry.title, err)
-        async_report(self.hass, self.entry, "update", err)
-        await self.async_request_refresh()
 
     async def async_reboot(self) -> None:
         """Reboot the server without installing updates first."""
         async with self._async_busy():
             try:
                 async with self.build_connection() as conn:
+                    self._reboot_requested = dt_util.utcnow()
                     await conn.async_reboot()
             except ServerUpdaterError as err:
                 _LOGGER.error("Reboot of %s failed: %s", self.entry.title, err)
@@ -288,11 +389,11 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
 
         Re-checks after REBOOT_REFRESH_DELAY (refreshing right away would hit
         the shutting-down server), then every REBOOT_RETRY_INTERVAL until the
-        server is reachable, has a new boot time and - on Proxmox VE - all
-        autostart guests run again, or REBOOT_WATCH_TIMEOUT has passed.
+        server is reachable, was booted since and - on Proxmox VE - all
+        autostart guests run again, or the timeout has passed.
         """
-        self._boot_time_before_reboot = self.data.boot_time if self.data else None
-        self._reboot_deadline = dt_util.utcnow() + timedelta(seconds=REBOOT_WATCH_TIMEOUT)
+        timeout = WINDOWS_REBOOT_WATCH_TIMEOUT if self.is_windows else REBOOT_WATCH_TIMEOUT
+        self._reboot_deadline = dt_util.utcnow() + timedelta(seconds=timeout)
         self.rebooting = True
         self.async_update_listeners()
         self._async_schedule_reboot_check(REBOOT_REFRESH_DELAY)
@@ -326,8 +427,12 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         """Why the server isn't (yet) back after a reboot, or None if it is."""
         if not self.last_update_success or self.data is None:
             return ServerUpdaterError("unreachable_after_reboot")
-        before = self._boot_time_before_reboot
-        if before is not None and self.data.boot_time is not None and self.data.boot_time <= before:
+        boot_time = self.data.boot_time
+        if (
+            boot_time is not None
+            and self._reboot_requested is not None
+            and boot_time <= self._reboot_requested.timestamp()
+        ):
             return ServerUpdaterError("boot_time_unchanged")
         if self.data.autostart_guests_stopped:
             guests = ", ".join(str(guest) for guest in self.data.autostart_guests_stopped)

@@ -47,7 +47,8 @@ class RebootRequiredBinarySensor(ServerUpdaterEntity, BinarySensorEntity):
 
     On when /var/run/reboot-required exists, a newer kernel is installed
     than the one running (Proxmox VE doesn't flag kernel updates otherwise),
-    or needrestart lists services that only a reboot updates (dbus, ...).
+    or needrestart lists services that only a reboot updates (dbus, ...). On
+    Windows, when Windows itself reports a pending reboot.
     """
 
     _attr_translation_key = "reboot_required"
@@ -77,7 +78,7 @@ class RebootRequiredBinarySensor(ServerUpdaterEntity, BinarySensorEntity):
 
 
 class ReachableBinarySensor(ServerUpdaterEntity, BinarySensorEntity):
-    """Whether the last check reached the server over SSH.
+    """Whether the last check reached the server.
 
     Stays available while the server is down (unlike the other entities),
     so automations can react to it going off, e.g. after a reboot.

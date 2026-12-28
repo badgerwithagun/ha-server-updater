@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "What do you want to add?",
+        "menu_options": {
+          "linux": "Linux server (Debian, Ubuntu, Proxmox VE)",
+          "windows": "Windows Server",
+          "opnsense": "OPNsense firewall"
+        }
+      },
+      "linux": {
         "title": "Add server",
         "description": "Connection details for the Linux server (Debian, Ubuntu or Proxmox VE). Provide either a password or a private key (or both, in which case the key is preferred).\n\n**Pasting a private SSH key**: On the machine that holds the key, print the private key file's contents (e.g. `cat ~/.ssh/id_ed25519` or `cat ~/.ssh/id_rsa`) and paste the **entire text** into the \"Private key\" field — including the first line `-----BEGIN ... PRIVATE KEY-----` and the last line `-----END ... PRIVATE KEY-----`. Do not use the `.pub` file, that is the public key. If the key is protected by a passphrase, enter it in the \"Passphrase\" field, otherwise leave it empty. The matching public key must already be present in the target server's `~/.ssh/authorized_keys` for the given user.",
         "data": {
@@ -11,14 +19,42 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
-          "private_key_file": "Private key file (instead of pasting the key)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
-          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
-          "accept_new_host_key": "Trust this host key (fingerprint verified)"
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
+        }
+      },
+      "windows": {
+        "title": "Add Windows Server",
+        "description": "Searches for and installs Windows updates over WinRM (Windows Remote Management), which is enabled on Windows Server by default. Nothing has to be installed on the server. Windows Server 2019, 2022 and 2025 are supported, with and without a domain.\n\nA local account other than the built-in “Administrator” usually needs one more setting on the server (see the README).",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "WinRM port",
+          "username": "Username",
+          "password": "Password",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify TLS certificate (HTTPS only)"
+        },
+        "data_description": {
+          "port": "Usually 5985 without and 5986 with HTTPS.",
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
+        }
+      },
+      "opnsense": {
+        "title": "Add OPNsense",
+        "description": "Checks the firewall for updates and installs them through the OPNsense API (HTTPS).\n\nIn OPNsense, create a dedicated user under **System → Access → Users**, grant it only the **System: Firmware** privilege and generate an API key for it. The downloaded file contains key and secret.\n\nIf the firewall uses a self-signed certificate (the default), turn certificate verification off.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
         }
       },
       "reconfigure": {
@@ -31,14 +67,13 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
-          "private_key_file": "Private key file (instead of pasting the key)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
-          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
-          "accept_new_host_key": "Trust the new host key (fingerprint verified)"
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
         }
       },
       "reauth_confirm": {
@@ -48,25 +83,87 @@
           "username": "Username",
           "password": "SSH password (optional if a key is used)",
           "private_key": "Private SSH key (optional if a password is used)",
-          "private_key_file": "Private key file (instead of pasting the key)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
           "private_key_passphrase": "Key passphrase (only if the key has one)",
           "use_sudo": "Run commands with sudo",
-          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)",
-          "accept_new_host_key": "Trust the new host key (fingerprint verified)"
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Path on the Home Assistant server, relative to its configuration folder, e.g. `ssh/id_ed25519`. The key is read from there for each connection and not stored in Home Assistant."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
+        }
+      },
+      "new_host_key": {
+        "title": "Confirm the server",
+        "description": "**{host}** presents this SSH host key:\n\n`{fingerprint}`\n\nTo compare it, run this on the server:\n\n`{command}`\n\nCredentials are only sent after you confirm.",
+        "data": {
+          "accept_new_host_key": "The fingerprint matches, trust this server"
+        }
+      },
+      "changed_host_key": {
+        "title": "Different host key",
+        "description": "**Warning:** **{host}** presents a different SSH host key than before:\n\n`{fingerprint}`\n\nThat is normal if the server was reinstalled or the address now belongs to another server. Otherwise someone could be intercepting the connection.\n\nTo compare it, run this on the server:\n\n`{command}`\n\nCredentials are only sent after you confirm.",
+        "data": {
+          "accept_new_host_key": "The fingerprint matches, trust this server"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "Reconfigure {name}",
+        "description": "Change the address or API access. **Leave key and secret empty to keep the stored values.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "{name}: renew login",
+        "description": "OPNsense rejected the login. Check the API key and secret and the **System: Firmware** privilege. **Empty fields keep the stored values.**",
+        "data": {
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reconfigure_windows": {
+        "title": "Reconfigure {name}",
+        "description": "Change the address or credentials. **Leave the password empty to keep the stored one.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "WinRM port",
+          "username": "Username",
+          "password": "Password",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify TLS certificate (HTTPS only)"
+        },
+        "data_description": {
+          "port": "Usually 5985 without and 5986 with HTTPS.",
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
+        }
+      },
+      "reauth_windows": {
+        "title": "{name}: renew login",
+        "description": "The server rejected the login, or the account lacks administrator rights. **An empty password keeps the stored one.**",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
         }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect: {error}",
-      "auth_required": "Please provide a password, a private key or a private key file.",
+      "auth_required": "Please enter a password, a private key or a key file.",
+      "key_and_key_file": "Please either paste the key or enter the path to its file, not both.",
+      "host_key_not_accepted": "Please compare and confirm the fingerprint. If it doesn't match, close this dialog.",
       "invalid_auth": "Login rejected: {error}",
-      "host_key_unconfirmed": "This server's SSH host key is not known yet. Fingerprint: {fingerprint}. No credentials have been sent. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust this host key\" and submit again.",
-      "host_key_changed": "The server's SSH host key has changed. New fingerprint: {fingerprint}. Compare it on the server with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (or the matching key type) and only if it matches tick \"Trust the new host key\" and submit again.",
       "already_configured": "Another entry already uses this host, port and user.",
-      "key_and_key_file": "Please either paste a private key or give a key file, not both."
+      "winrm_port_mismatch": "The port doesn’t match: 5985 is without HTTPS, 5986 with HTTPS."
     },
     "abort": {
       "already_configured": "This server is already configured.",
@@ -124,6 +221,12 @@
     "update": {
       "system": {
         "name": "System packages"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "windows": {
+        "name": "Windows updates"
       }
     },
     "sensor": {
@@ -164,7 +267,7 @@
       "fields": {
         "servers": {
           "name": "Servers",
-          "description": "Servers to maintain. Empty = all servers."
+          "description": "Servers to maintain. Empty = all Linux servers. Windows servers have to be selected, OPNsense is not supported."
         },
         "reboot": {
           "name": "Reboot",
@@ -208,7 +311,7 @@
       "message": "Invalid private key ({error}). Please paste the entire contents of the private key file, including the -----BEGIN...-----/-----END...----- lines."
     },
     "key_file_unreadable": {
-      "message": "Couldn't read the private key file {path}: {error}"
+      "message": "Key file {path} can't be read: {error}"
     },
     "invalid_stored_host_key": {
       "message": "The stored host key for {host} is invalid ({error})"
@@ -229,16 +332,22 @@
       "message": "“{command}” failed: {error}"
     },
     "sudo_check_failed": {
-      "message": "The user can't run apt-get with sudo. Please check the sudo password or the sudoers entry (NOPASSWD)."
+      "message": "The sudo check failed. Please check the sudo password or the NOPASSWD rule for apt-get (see README)."
     },
     "package_download_failed": {
       "message": "The package source doesn't serve some packages (the mirror is probably being synchronized), even after another apt-get update. Nothing was installed, please try again later. Details: {error}"
     },
+    "upgrade_already_running": {
+      "message": "An upgrade that wasn't started from here is already running on {host}. Please try again later."
+    },
     "upgrade_interrupted": {
-      "message": "The upgrade on {server} ended without a result, e.g. because the server restarted. Please check the server."
+      "message": "The upgrade of {host} was interrupted before it finished, e.g. by a restart of the server. Please run `sudo dpkg --configure -a` on the server and then start the update again."
+    },
+    "upgrade_connection_lost": {
+      "message": "The connection to {host} was lost during the upgrade. It continues there, and its result follows as soon as the server can be reached again."
     },
     "upgrade_still_running": {
-      "message": "The upgrade on {server} is still running after two hours. It has not been stopped; please check the server."
+      "message": "The upgrade of {host} is taking unusually long and is still running. Its result follows with one of the next checks."
     },
     "docker_inspect_unreadable": {
       "message": "The response of 'docker inspect' is unreadable: {error}"
@@ -326,6 +435,78 @@
     },
     "release_notes_header": {
       "message": "| Package | Installed | New |"
+    },
+    "opnsense_key_rejected": {
+      "message": "{host} rejected the API key or secret"
+    },
+    "opnsense_privilege_missing": {
+      "message": "The API user on {host} lacks the “System: Firmware” privilege"
+    },
+    "opnsense_http_status": {
+      "message": "{host} responded with HTTP {status}"
+    },
+    "opnsense_certificate_untrusted": {
+      "message": "The TLS certificate of {host} is not trusted. For a self-signed certificate, turn certificate verification off."
+    },
+    "opnsense_no_firmware_info": {
+      "message": "{host} doesn't provide OPNsense firmware information"
+    },
+    "opnsense_check_failed": {
+      "message": "The update check on OPNsense failed: {error}"
+    },
+    "opnsense_update_not_started": {
+      "message": "{host} did not start the update"
+    },
+    "opnsense_update_incomplete": {
+      "message": "OPNsense couldn't install the update completely. End of the log: {log}"
+    },
+    "opnsense_update_timeout": {
+      "message": "Timed out updating {host}"
+    },
+    "opnsense_no_maintenance": {
+      "message": "The maintenance action doesn't support OPNsense firewalls. Install updates with the update.install action instead."
+    },
+    "opnsense_reboots": {
+      "message": "The firewall reboots automatically after the installation."
+    },
+    "opnsense_reboot_warning": {
+      "message": "**Caution: The firewall reboots automatically after the installation, interrupting the internet connection.**"
+    },
+    "version_one_update": {
+      "message": "{version} (+{count} update)"
+    },
+    "version_updates": {
+      "message": "{version} (+{count} updates)"
+    },
+    "reboot_reason_windows": {
+      "message": "Windows reports a pending reboot"
+    },
+    "windows_login_rejected": {
+      "message": "{host} rejected the login as {username}. If name and password are correct, a local account usually lacks the setting LocalAccountTokenFilterPolicy (see the README)."
+    },
+    "windows_not_admin": {
+      "message": "{username} has no administrator rights on {host}. A local account usually lacks the setting LocalAccountTokenFilterPolicy (see the README)."
+    },
+    "windows_certificate_untrusted": {
+      "message": "The TLS certificate of {host} is not trusted: {error}. For a self-signed certificate, turn certificate verification off."
+    },
+    "windows_search_failed": {
+      "message": "Searching for Windows updates on {host} failed: {error}"
+    },
+    "windows_task_failed": {
+      "message": "The scheduled task to install the updates on {host} could not be started: {error}"
+    },
+    "windows_reboot_first": {
+      "message": "{host} has to be rebooted before more updates can be installed."
+    },
+    "windows_install_failed": {
+      "message": "Windows could not install the updates: {error}"
+    },
+    "windows_updates_failed": {
+      "message": "These updates could not be installed: {updates}"
+    },
+    "windows_update_interrupted": {
+      "message": "Installing the updates on {host} was interrupted, e.g. by a restart of the server. Please start the update again."
     }
   }
 }
