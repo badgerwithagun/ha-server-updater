@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
 from custom_components.server_updater.const import DOMAIN
 
 from .conftest import setup_server
@@ -127,3 +129,84 @@ async def test_proxmox_latest_version(hass, servers) -> None:
     await hass.async_block_till_done()
     assert state().attributes["latest_version"] == "Proxmox VE 9.0.11"
     assert state().state == STATE_ON
+
+
+async def test_startup_leaves_slow_parts_to_the_background(hass, servers) -> None:
+    """While Home Assistant starts, setup skips apt-get update and the Docker scan."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    fake = FakeServer()
+    fake.add_upgrade("openssl")
+    fake.docker = True
+    fake.containers = [FakeContainer("caddy", "caddy:2")]
+    servers["srv"] = fake
+    hass.set_state(CoreState.starting)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="srv",
+        data={"host": "srv", "port": 22, "username": "ha", "use_sudo": True},
+        unique_id="srv:22:ha",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # The first check ran without apt-get update; its data is there already.
+    assert not fake.commands_matching(r"^apt-get update")
+    assert hass.states.get("update.srv_system_packages").state == STATE_ON
+
+    # The Docker scan runs in the background.
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("button.caddy_restart") is not None
+
+    # Once Home Assistant has started, a full check follows, with apt-get update.
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(fake.commands_matching(r"^apt-get update -qq$")) == 1
+    assert len(fake.commands_matching(r"^apt list --upgradable$")) == 2
+
+
+async def test_entry_loaded_later_checks_fully_during_setup(hass, servers) -> None:
+    fake = FakeServer()
+    fake.docker = True
+    fake.containers = [FakeContainer("caddy", "caddy:2")]
+    await setup_server(hass, servers, fake=fake)
+    # Home Assistant is running, so nothing waits for setup: as before.
+    assert len(fake.commands_matching(r"^apt-get update -qq$")) == 1
+    assert hass.states.get("button.caddy_restart") is not None
+
+
+async def test_server_without_apt_raises_a_repair_issue(hass, servers) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    entry, fake = await setup_server(hass, servers)
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    issue_id = f"unsupported_system_{entry.entry_id}"
+
+    # Reinstalled with a system without apt: no longer "up to date".
+    fake.apt = False
+    fake.os_release = 'PRETTY_NAME="Arch Linux"\nID=arch\n'
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not coordinator.last_update_success
+    assert hass.states.get("update.srv_system_packages").state == STATE_UNAVAILABLE
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue.translation_placeholders == {"name": "srv", "system": "Arch Linux"}
+
+    fake.apt = True
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert coordinator.last_update_success
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_failing_apt_list_is_an_error(hass, servers) -> None:
+    entry, fake = await setup_server(hass, servers)
+    coordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    fake.failures["^apt list --upgradable$"] = (100, "E: The package lists are damaged")
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not coordinator.last_update_success
+    assert "damaged" in str(coordinator.last_exception)

@@ -51,6 +51,7 @@ from .ssh_client import (
     ServerAuthError,
     ServerConnection,
     ServerHostKeyError,
+    ServerUnsupportedError,
     ServerUpdaterError,
     UpdateCheckResult,
     split_restartable_services,
@@ -101,6 +102,9 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         self._cancel_delayed_refresh: Callable[[], None] | None = None
         self._reboot_requested: datetime | None = None
         self._reboot_deadline: datetime | None = None
+        # Set for the check during setup, so that apt-get update doesn't hold
+        # up Home Assistant's start; a full check follows once it has started.
+        self.skip_apt_cache_refresh = False
         entry.async_on_unload(self._async_cancel_delayed_refresh)
 
     @property
@@ -132,9 +136,8 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
             private_key_passphrase=data.get(CONF_PRIVATE_KEY_PASSPHRASE),
             use_sudo=data.get(CONF_USE_SUDO, DEFAULT_USE_SUDO),
             sudo_password=data.get(CONF_SUDO_PASSWORD),
-            refresh_apt_cache=self.entry.options.get(
-                CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE
-            ),
+            refresh_apt_cache=not self.skip_apt_cache_refresh
+            and self.entry.options.get(CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE),
             host_key=data.get(CONF_HOST_KEY),
             on_host_key_learned=self._async_pin_host_key,
             private_key_file=key_file_path(self.hass, data),
@@ -164,8 +167,12 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
                 raise UpdateFailed(**_translation(err)) from err
             # Starts the reauthentication flow (Settings > Devices & services).
             raise ConfigEntryAuthFailed(**_translation(err)) from err
+        except ServerUnsupportedError as err:
+            self._async_create_unsupported_issue(err)
+            raise UpdateFailed(**_translation(err)) from err
         except ServerUpdaterError as err:
             raise UpdateFailed(**_translation(err)) from err
+        ir.async_delete_issue(self.hass, DOMAIN, self.unsupported_issue_id)
         self._async_steady_boot_time(result)
         self._async_update_reboot_issue(result)
         if self._pending_upgrade and self.entry.entry_id not in self._upgrading:
@@ -200,6 +207,31 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
     @property
     def reboot_issue_id(self) -> str:
         return f"reboot_required_{self.entry.entry_id}"
+
+    @property
+    def unsupported_issue_id(self) -> str:
+        return f"unsupported_system_{self.entry.entry_id}"
+
+    def _async_create_unsupported_issue(self, err: ServerUnsupportedError) -> None:
+        """Explain under Settings > Repairs why the server has no data.
+
+        Happens when a server was reinstalled with a system without apt, since
+        adding one is refused.
+        """
+        placeholders = err.translation_placeholders or {}
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self.unsupported_issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="unsupported_system",
+            translation_placeholders={
+                "name": self.entry.title,
+                "system": placeholders.get("system", "?"),
+            },
+        )
 
     def _async_update_reboot_issue(self, result: UpdateCheckResult) -> None:
         """Show a pending reboot under Settings > Repairs, alongside other system notices.

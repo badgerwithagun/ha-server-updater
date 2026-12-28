@@ -6,6 +6,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster Home Assistant start**: while Home Assistant starts, each server's
+  first check leaves out `apt-get update` and the Docker scan with its registry
+  lookups, which Home Assistant would otherwise wait for. The Docker scan runs in
+  the background right away, and a full check with `apt-get update` follows once
+  Home Assistant has started. Servers added or reloaded later are checked fully
+  during setup, as before.
+
+### Fixed
+
+- **Systems without apt** (e.g. Fedora, Arch Linux, Alpine) always seemed up to
+  date, because a failing `apt list` was read as no updates. Adding such a server
+  is now refused with a clear message. If a server loses `apt-get` later, its
+  checks fail and a repair notice explains why. Any other failure of `apt list`
+  is reported as an error as well.
+
 ### Security
 
 - Compose labels (`com.docker.compose.*`) are read from the container only, no

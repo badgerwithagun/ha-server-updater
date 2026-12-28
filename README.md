@@ -580,6 +580,9 @@ another server), reauthentication and "Reconfigure" ask in the same way.
 
 In the options of each config entry you can change the polling interval
 (default: 6 hours) and whether `apt-get update` runs before each check.
+While Home Assistant starts, the first check skips `apt-get update` and the
+Docker scan, so that the start isn't held up; both follow in the background
+once Home Assistant has started.
 
 ## Sudo configuration
 
@@ -635,7 +638,11 @@ Both amount to full root access.
 ## Requirements on the target server
 
 - Debian, Ubuntu or Proxmox VE (apt-based); see also
-  [Windows Server](#windows-server) and [OPNsense](#opnsense)
+  [Windows Server](#windows-server) and [OPNsense](#opnsense). Derivatives
+  with `apt-get`, such as Raspberry Pi OS, work too. Adding a server without
+  `apt-get` is refused; if a server loses it later (e.g. reinstalled with
+  another distribution), its checks fail and a notice appears under
+  Settings > Repairs.
 - A reachable SSH server
 - `sudo` installed, if `use_sudo` is enabled
 - Optional, for Docker container updates: Docker installed and reachable over SSH

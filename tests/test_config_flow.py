@@ -358,3 +358,13 @@ async def test_reconfigure_duplicate_and_unreachable(hass, servers) -> None:
     )
     assert result["errors"] == {"base": "cannot_connect"}
     assert entry.data["host"] == "srv"
+
+
+async def test_system_without_apt_is_refused(hass, servers) -> None:
+    fake = servers["web"] = FakeServer()
+    fake.apt = False
+    fake.os_release = 'PRETTY_NAME="Fedora Linux 41 (Server Edition)"\nID=fedora\n'
+    result = await accept_host_key(hass, await start_linux_flow(hass))
+    assert result["errors"] == {"base": "unsupported_system"}
+    assert "Fedora Linux 41" in result["description_placeholders"]["error"]
+    assert not hass.config_entries.async_entries(DOMAIN)

@@ -5,17 +5,20 @@ import logging
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import OPTIONS_FLOW_RELOADS
 from .const import (
+    CONF_REFRESH_APT_CACHE,
     CONF_SCAN_INTERVAL_MINUTES,
     CONF_SYSTEM,
+    DEFAULT_REFRESH_APT_CACHE,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     OPNSENSE_PLATFORMS,
@@ -61,24 +64,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     coordinator = ServerUpdaterCoordinator(hass, entry, update_interval)
-    await coordinator.async_config_entry_first_refresh()
+    # While Home Assistant starts, it waits for this before it counts as
+    # started, so the slow parts are left out then: apt-get update (up to a
+    # minute) and the Docker scan with its registry lookups. Both follow in the
+    # background below. Later (a new server, a reload) nothing waits for it.
+    starting = hass.state is not CoreState.running
+    coordinator.skip_apt_cache_refresh = starting
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    finally:
+        coordinator.skip_apt_cache_refresh = False
 
     docker_coordinator: ContainerCoordinator | None = None
     if coordinator.is_linux:
         docker_coordinator = ContainerCoordinator(
             hass, entry, coordinator.build_connection, update_interval
         )
-        try:
-            await docker_coordinator.async_rescan()
-        except ServerUpdaterError:
-            # Docker support is best-effort: a server without Docker (or with a
-            # different SSH setup for it) shouldn't block the rest of the
-            # integration from loading. The user can retry via the rescan
-            # button once the underlying issue is fixed.
-            _LOGGER.debug(
-                "Initial Docker scan of %s failed, continuing without containers",
-                entry.title,
-            )
+        if not starting:
+            await _async_initial_docker_scan(docker_coordinator)
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "apt": coordinator,
@@ -96,7 +99,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
+
+    if starting and docker_coordinator is not None:
+        # The platforms are set up, so their container entities appear once
+        # the scan's inventory listeners fire.
+        entry.async_create_background_task(
+            hass,
+            _async_initial_docker_scan(docker_coordinator),
+            f"{DOMAIN}_docker_scan_{entry.entry_id}",
+        )
+    if starting and coordinator.is_linux and entry.options.get(
+        CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE
+    ):
+
+        @callback
+        def _async_full_check(_hass: HomeAssistant) -> None:
+            entry.async_create_background_task(
+                hass, coordinator.async_refresh(), f"{DOMAIN}_full_check_{entry.entry_id}"
+            )
+
+        entry.async_on_unload(async_at_started(hass, _async_full_check))
     return True
+
+
+async def _async_initial_docker_scan(docker_coordinator: ContainerCoordinator) -> None:
+    try:
+        await docker_coordinator.async_rescan()
+    except ServerUpdaterError:
+        # Docker support is best-effort: a server without Docker (or with a
+        # different SSH setup for it) shouldn't affect the rest of the
+        # integration. The user can retry via the rescan button once the
+        # underlying issue is fixed.
+        _LOGGER.debug(
+            "Initial Docker scan of %s failed, continuing without containers",
+            docker_coordinator.entry.title,
+        )
 
 
 def _platforms(entry: ConfigEntry) -> list[str]:
@@ -113,12 +150,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data = hass.data[DOMAIN].pop(entry.entry_id, None)
         if data is not None:
             ir.async_delete_issue(hass, DOMAIN, data["apt"].reboot_issue_id)
+            ir.async_delete_issue(hass, DOMAIN, data["apt"].unsupported_issue_id)
     return unload_ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Clean up a removed server's repair issue."""
+    """Clean up a removed server's repair issues."""
     ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, f"unsupported_system_{entry.entry_id}")
 
 
 def _async_remove_legacy_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
