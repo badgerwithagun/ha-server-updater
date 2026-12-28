@@ -1,16 +1,16 @@
-name: Feature-Wunsch
-description: Eine Idee oder Erweiterung vorschlagen
+name: Feature request
+description: Suggest an idea or improvement
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Welches Problem soll gelöst werden?
+      label: Which problem should be solved?
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: Vorgeschlagene Lösung
+      label: Proposed solution
     validations:
       required: false

@@ -1,31 +1,29 @@
 # Security Policy
 
-Diese Integration verarbeitet SSH-Zugangsdaten (Passwörter, private
-Schlüssel, optional Sudo-Passwörter) und führt privilegierte Befehle auf
-extern konfigurierten Servern aus. Sicherheitsrelevante Meldungen werden
-entsprechend bevorzugt behandelt.
+This integration handles credentials for SSH, WinRM and the OPNsense API (passwords,
+private keys, optionally sudo passwords, API keys) and runs privileged commands on
+the servers you configure. Security reports are therefore given priority.
 
-## Eine Schwachstelle melden
+## Reporting a vulnerability
 
-Bitte **keine** sicherheitsrelevanten Details (z. B. Wege zur
-Rechteausweitung, Command-Injection-Vektoren) in einem öffentlichen Issue
-posten. Stattdessen:
+Please **don't** post security-relevant details (e.g. ways to escalate privileges,
+command injection vectors) in a public issue. Instead:
 
-1. GitHub Security Advisory für dieses Repository nutzen
-   ("Security" → "Report a vulnerability"), oder
-2. Falls nicht verfügbar, ein Issue mit minimalen Details erstellen und um
-   einen privaten Kontaktweg bitten
+1. Use a GitHub security advisory for this repository
+   ("Security" → "Report a vulnerability"), or
+2. If that isn't available, open an issue with minimal details and ask for a private
+   way to get in touch
 
-## Umfang
+## Scope
 
-Relevant sind u. a.:
+Relevant, among others:
 
-- Command-/Shell-Injection über Konfigurationswerte (Host, Benutzername,
-  etc.) in die per SSH ausgeführten Befehle
-- Unsichere Handhabung von Passwörtern/privaten Schlüsseln (Logging,
-  Speicherung)
-- Umgehung der Sudo-Einschränkungen
+- Command/shell injection through configuration values (host, username etc.) or
+  values from the target server into the commands run there
+- Insecure handling of passwords/private keys (logging, storage)
+- Bypassing the sudo restrictions
 
-Nicht im Fokus: Schwachstellen in Home Assistant Core selbst oder in
-Abhängigkeiten wie [asyncssh](https://github.com/ronf/asyncssh) – dafür
-bitte die jeweiligen Upstream-Projekte kontaktieren.
+Out of scope: vulnerabilities in Home Assistant Core itself or in dependencies such as
+[asyncssh](https://github.com/ronf/asyncssh) and
+[pypsrp](https://github.com/jborean93/pypsrp). Please contact the respective upstream
+projects.

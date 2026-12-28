@@ -2,86 +2,183 @@
   "config": {
     "step": {
       "user": {
-        "title": "Server hinzufügen",
-        "description": "Verbindungsdaten für den Linux-Server (Debian, Ubuntu oder Proxmox VE). Entweder Passwort oder privater Schlüssel angeben (oder beides, dann wird der Schlüssel bevorzugt).\n\n**Privaten SSH-Schlüssel einfügen**: Auf dem Rechner, der den Schlüssel besitzt, den Inhalt der privaten Schlüsseldatei ausgeben (z. B. `cat ~/.ssh/id_ed25519` oder `cat ~/.ssh/id_rsa`) und **den kompletten Text** in das Feld „Privater Schlüssel“ einfügen — inklusive der ersten Zeile `-----BEGIN ... PRIVATE KEY-----` und der letzten Zeile `-----END ... PRIVATE KEY-----`. Nicht die Datei mit der Endung `.pub` verwenden, das ist der öffentliche Schlüssel. Ist der Schlüssel mit einer Passphrase geschützt, diese im Feld „Passphrase“ eintragen, sonst leer lassen. Der öffentliche Gegenpart muss bereits in `~/.ssh/authorized_keys` des Zielservers für den angegebenen Benutzer hinterlegt sein.",
+        "title": "What do you want to add?",
+        "menu_options": {
+          "linux": "Linux server (Debian, Ubuntu, Proxmox VE)",
+          "windows": "Windows Server",
+          "opnsense": "OPNsense firewall"
+        }
+      },
+      "linux": {
+        "title": "Add server",
+        "description": "Connection details for the Linux server (Debian, Ubuntu or Proxmox VE). Provide either a password or a private key (or both, in which case the key is preferred).\n\n**Pasting a private SSH key**: On the machine that holds the key, print the private key file's contents (e.g. `cat ~/.ssh/id_ed25519` or `cat ~/.ssh/id_rsa`) and paste the **entire text** into the \"Private key\" field — including the first line `-----BEGIN ... PRIVATE KEY-----` and the last line `-----END ... PRIVATE KEY-----`. Do not use the `.pub` file, that is the public key. If the key is protected by a passphrase, enter it in the \"Passphrase\" field, otherwise leave it empty. The matching public key must already be present in the target server's `~/.ssh/authorized_keys` for the given user.",
         "data": {
           "name": "Name",
-          "host": "Host / IP-Adresse",
-          "port": "SSH-Port",
-          "username": "Benutzername",
-          "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
-          "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
-          "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
-          "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Diesem Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "host": "Host / IP address",
+          "port": "SSH port",
+          "username": "Username",
+          "password": "SSH password (optional if a key is used)",
+          "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
+          "private_key_passphrase": "Key passphrase (only if the key has one)",
+          "use_sudo": "Run commands with sudo",
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
+        }
+      },
+      "windows": {
+        "title": "Add Windows Server",
+        "description": "Searches for and installs Windows updates over WinRM (Windows Remote Management), which is enabled on Windows Server by default. Nothing has to be installed on the server. Windows Server 2019, 2022 and 2025 are supported, with and without a domain.\n\nA local account other than the built-in “Administrator” usually needs one more setting on the server (see the README).",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "WinRM port",
+          "username": "Username",
+          "password": "Password",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify TLS certificate (HTTPS only)"
+        },
+        "data_description": {
+          "port": "Usually 5985 without and 5986 with HTTPS.",
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
+        }
+      },
+      "opnsense": {
+        "title": "Add OPNsense",
+        "description": "Checks the firewall for updates and installs them through the OPNsense API (HTTPS).\n\nIn OPNsense, create a dedicated user under **System → Access → Users**, grant it only the **System: Firmware** privilege and generate an API key for it. The downloaded file contains key and secret.\n\nIf the firewall uses a self-signed certificate (the default), turn certificate verification off.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
         }
       },
       "reconfigure": {
-        "title": "{name} neu konfigurieren",
-        "description": "Adresse, Anmeldedaten oder sudo-Einstellungen ändern. **Passwort-, Schlüssel- und Passphrase-Felder leer lassen, um die gespeicherten Werte zu behalten.**\n\nHat sich der SSH-Hostschlüssel des Servers geändert (z. B. neue IP zeigt auf einen anderen Rechner oder Neuinstallation), wird sein Fingerabdruck angezeigt und muss bestätigt werden, bevor Anmeldedaten gesendet werden.",
+        "title": "Reconfigure {name}",
+        "description": "Change address, credentials or sudo settings. **Leave the password, key and passphrase fields empty to keep the stored values.**\n\nIf the server's SSH host key changed (e.g. the new IP points to another machine, or the server was reinstalled), its fingerprint is shown and must be confirmed before any credentials are sent.",
         "data": {
           "name": "Name",
-          "host": "Host / IP-Adresse",
-          "port": "SSH-Port",
-          "username": "Benutzername",
-          "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
-          "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
-          "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
-          "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "host": "Host / IP address",
+          "port": "SSH port",
+          "username": "Username",
+          "password": "SSH password (optional if a key is used)",
+          "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
+          "private_key_passphrase": "Key passphrase (only if the key has one)",
+          "use_sudo": "Run commands with sudo",
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
         }
       },
       "reauth_confirm": {
-        "title": "{name}: Anmeldung erneuern",
-        "description": "Die Verbindung zu **{host}** ist fehlgeschlagen, weil die Anmeldung abgelehnt wurde oder sich der SSH-Hostschlüssel geändert hat. Bitte die Anmeldedaten prüfen. **Leere Passwort-, Schlüssel- und Passphrase-Felder behalten die gespeicherten Werte.**",
+        "title": "{name}: renew login",
+        "description": "Connecting to **{host}** failed because the login was rejected or the SSH host key changed. Please check the credentials. **Empty password, key and passphrase fields keep the stored values.**",
         "data": {
-          "username": "Benutzername",
-          "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
-          "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
-          "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
-          "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "username": "Username",
+          "password": "SSH password (optional if a key is used)",
+          "private_key": "Private SSH key (optional if a password is used)",
+          "private_key_file": "Path to a key file (instead of pasting the key)",
+          "private_key_passphrase": "Key passphrase (only if the key has one)",
+          "use_sudo": "Run commands with sudo",
+          "sudo_password": "Sudo password (leave empty for NOPASSWD or root login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "File on the Home Assistant system, relative paths start at the configuration folder. The key is read on every connection and not stored in Home Assistant."
+        }
+      },
+      "new_host_key": {
+        "title": "Confirm the server",
+        "description": "**{host}** presents this SSH host key:\n\n`{fingerprint}`\n\nTo compare it, run this on the server:\n\n`{command}`\n\nCredentials are only sent after you confirm.",
+        "data": {
+          "accept_new_host_key": "The fingerprint matches, trust this server"
+        }
+      },
+      "changed_host_key": {
+        "title": "Different host key",
+        "description": "**Warning:** **{host}** presents a different SSH host key than before:\n\n`{fingerprint}`\n\nThat is normal if the server was reinstalled or the address now belongs to another server. Otherwise someone could be intercepting the connection.\n\nTo compare it, run this on the server:\n\n`{command}`\n\nCredentials are only sent after you confirm.",
+        "data": {
+          "accept_new_host_key": "The fingerprint matches, trust this server"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "Reconfigure {name}",
+        "description": "Change the address or API access. **Leave key and secret empty to keep the stored values.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "HTTPS port of the web interface",
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "{name}: renew login",
+        "description": "OPNsense rejected the login. Check the API key and secret and the **System: Firmware** privilege. **Empty fields keep the stored values.**",
+        "data": {
+          "api_key": "API key (key)",
+          "api_secret": "API secret (secret)",
+          "verify_ssl": "Verify TLS certificate"
+        }
+      },
+      "reconfigure_windows": {
+        "title": "Reconfigure {name}",
+        "description": "Change the address or credentials. **Leave the password empty to keep the stored one.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP address",
+          "port": "WinRM port",
+          "username": "Username",
+          "password": "Password",
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify TLS certificate (HTTPS only)"
+        },
+        "data_description": {
+          "port": "Usually 5985 without and 5986 with HTTPS.",
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
+        }
+      },
+      "reauth_windows": {
+        "title": "{name}: renew login",
+        "description": "The server rejected the login, or the account lacks administrator rights. **An empty password keeps the stored one.**",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "Account with administrator rights on the server: “user” for a local account, “DOMAIN\\user” or “user@domain” for a domain account."
         }
       }
     },
     "error": {
-      "cannot_connect": "Verbindung fehlgeschlagen: {error}",
-      "auth_required": "Bitte ein Passwort, einen privaten Schlüssel oder eine Schlüsseldatei angeben.",
-      "invalid_auth": "Anmeldung abgelehnt: {error}",
-      "host_key_unconfirmed": "Der SSH-Hostschlüssel dieses Servers ist noch nicht bekannt. Fingerabdruck: {fingerprint}. Es wurden noch keine Zugangsdaten übertragen. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. dem passenden Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Diesem Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
-      "host_key_changed": "Der SSH-Hostschlüssel des Servers hat sich geändert. Neuer Fingerabdruck: {fingerprint}. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. passender Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Neuen Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
-      "already_configured": "Ein anderer Eintrag nutzt bereits diesen Host, Port und Benutzer.",
-      "key_and_key_file": "Bitte entweder einen privaten Schlüssel einfügen oder eine Schlüsseldatei angeben, nicht beides."
+      "cannot_connect": "Failed to connect: {error}",
+      "auth_required": "Please enter a password, a private key or a key file.",
+      "key_and_key_file": "Please either paste the key or enter the path to its file, not both.",
+      "host_key_not_accepted": "Please compare and confirm the fingerprint. If it doesn't match, close this dialog.",
+      "invalid_auth": "Login rejected: {error}",
+      "already_configured": "Another entry already uses this host, port and user.",
+      "winrm_port_mismatch": "The port doesn’t match: 5985 is without HTTPS, 5986 with HTTPS."
     },
     "abort": {
-      "already_configured": "Dieser Server ist bereits konfiguriert.",
-      "reconfigure_successful": "Der Server wurde neu konfiguriert.",
-      "reauth_successful": "Die Anmeldung wurde erneuert."
+      "already_configured": "This server is already configured.",
+      "reconfigure_successful": "The server has been reconfigured.",
+      "reauth_successful": "The login has been renewed."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Server Updater Optionen",
+        "title": "Server Updater options",
         "data": {
-          "scan_interval_minutes": "Abfrageintervall (Minuten)",
-          "refresh_apt_cache": "Paketliste vor jeder Prüfung aktualisieren (apt-get update)",
-          "notify_on_failure": "Bei Fehlern eine Benachrichtigung in Home Assistant anzeigen"
+          "scan_interval_minutes": "Polling interval (minutes)",
+          "refresh_apt_cache": "Refresh package list before each check (apt-get update)",
+          "notify_on_failure": "Show a Home Assistant notification on failures"
         }
       }
     }
@@ -89,98 +186,104 @@
   "entity": {
     "binary_sensor": {
       "reboot_required": {
-        "name": "Neustart erforderlich"
+        "name": "Reboot required"
       },
       "reachable": {
-        "name": "Erreichbar"
+        "name": "Reachable"
       },
       "autostart_guests_stopped": {
-        "name": "Autostart-Gäste gestoppt"
+        "name": "Autostart guests stopped"
       }
     },
     "button": {
       "update": {
-        "name": "Aktualisieren"
+        "name": "Update"
       },
       "update_and_reboot": {
-        "name": "Aktualisieren und neu starten"
+        "name": "Update and reboot"
       },
       "reboot": {
-        "name": "Neu starten"
+        "name": "Reboot"
       },
       "rescan_containers": {
-        "name": "Container neu inventarisieren"
+        "name": "Rescan containers"
       },
       "restart_container": {
-        "name": "Neu starten"
+        "name": "Restart"
       },
       "restart_services": {
-        "name": "Dienste neu starten"
+        "name": "Restart services"
       },
       "prune_images": {
-        "name": "Ungenutzte Images aufräumen"
+        "name": "Prune unused images"
       }
     },
     "update": {
       "system": {
-        "name": "Systempakete"
+        "name": "System packages"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "windows": {
+        "name": "Windows updates"
       }
     },
     "sensor": {
       "last_boot": {
-        "name": "Letzter Start"
+        "name": "Last boot"
       },
       "services_to_restart": {
-        "name": "Neu zu startende Dienste"
+        "name": "Services to restart"
       }
     },
     "switch": {
       "container_running": {
-        "name": "Läuft"
+        "name": "Running"
       }
     }
   },
   "issues": {
     "reboot_required": {
-      "title": "{name}: Neustart erforderlich",
+      "title": "{name}: reboot required",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "{name} neu starten",
-            "description": "Der Server **{name}** muss neu gestartet werden, damit installierte Updates wirksam werden.\n\nGrund: {reason}\n\nMit **Absenden** wird der Server jetzt neu gestartet (ohne vorher Updates einzuspielen). Laufende Dienste, Container und – bei Proxmox VE – VMs/LXCs sind währenddessen nicht erreichbar.\n\nNach etwa drei Minuten wird der Server erneut geprüft; ist dann immer noch ein Neustart nötig, erscheint der Hinweis wieder."
+            "title": "Reboot {name}",
+            "description": "The server **{name}** needs to be rebooted for installed updates to take effect.\n\nReason: {reason}\n\nPressing **Submit** reboots the server now (without installing updates first). Services, containers and – on Proxmox VE – VMs/LXCs are unavailable meanwhile.\n\nThe server is checked again after about three minutes; if a reboot is still required then, this notice reappears."
           }
         },
         "abort": {
-          "not_loaded": "Die Integration für diesen Server ist nicht geladen.",
-          "reboot_failed": "Neustart fehlgeschlagen: {error}"
+          "not_loaded": "The integration for this server is not loaded.",
+          "reboot_failed": "Reboot failed: {error}"
         }
       }
     }
   },
   "services": {
     "run_maintenance": {
-      "name": "Wartung ausführen",
-      "description": "Spielt Paket-Updates ein und startet die Server je nach Einstellung neu; optional werden auch Compose-Container aktualisiert, ungenutzte Images aufgeräumt und veraltete Dienste neu gestartet. Server werden nacheinander abgearbeitet.",
+      "name": "Run maintenance",
+      "description": "Installs package updates and reboots the servers depending on the setting; optionally also updates Compose containers, prunes unused images and restarts outdated services. Servers are processed one after another.",
       "fields": {
         "servers": {
-          "name": "Server",
-          "description": "Zu wartende Server. Leer = alle Server."
+          "name": "Servers",
+          "description": "Servers to maintain. Empty = all Linux servers. Windows servers have to be selected, OPNsense is not supported."
         },
         "reboot": {
-          "name": "Neustart",
-          "description": "Wann der Server danach neu gestartet wird."
+          "name": "Reboot",
+          "description": "When to reboot the server afterwards."
         },
         "update_containers": {
-          "name": "Container aktualisieren",
-          "description": "Docker-Compose-Container mit verfügbarem Image-Update aktualisieren."
+          "name": "Update containers",
+          "description": "Update Docker Compose containers with an available image update."
         },
         "restart_services": {
-          "name": "Dienste neu starten",
-          "description": "Dienste mit veralteten Bibliotheken (needrestart) neu starten, falls kein Neustart des Servers folgt."
+          "name": "Restart services",
+          "description": "Restart services using outdated libraries (needrestart) if no reboot follows."
         },
         "prune_images": {
-          "name": "Images aufräumen",
-          "description": "Ungenutzte (dangling) Docker-Images entfernen."
+          "name": "Prune images",
+          "description": "Remove unused (dangling) Docker images."
         }
       }
     }
@@ -188,144 +291,222 @@
   "selector": {
     "reboot_mode": {
       "options": {
-        "never": "Nie",
-        "if_required": "Nur wenn erforderlich",
-        "always": "Immer"
+        "never": "Never",
+        "if_required": "Only if required",
+        "always": "Always"
       }
     }
   },
   "exceptions": {
     "connect_timeout": {
-      "message": "Zeitüberschreitung beim Verbinden mit {host}:{port}"
+      "message": "Timed out connecting to {host}:{port}"
     },
     "connect_failed": {
-      "message": "Verbindung zu {host} fehlgeschlagen: {error}"
+      "message": "Connecting to {host} failed: {error}"
     },
     "no_host_key": {
-      "message": "{host} hat keinen Hostschlüssel geliefert"
+      "message": "{host} did not provide a host key"
     },
     "invalid_private_key": {
-      "message": "Ungültiger privater Schlüssel ({error}). Bitte den vollständigen Inhalt der privaten Schlüsseldatei einfügen, inklusive der -----BEGIN...-----/-----END...----- Zeilen."
+      "message": "Invalid private key ({error}). Please paste the entire contents of the private key file, including the -----BEGIN...-----/-----END...----- lines."
     },
     "key_file_unreadable": {
-      "message": "Datei mit privatem Schlüssel {path} nicht lesbar: {error}"
+      "message": "Key file {path} can't be read: {error}"
     },
     "invalid_stored_host_key": {
-      "message": "Gespeicherter Hostschlüssel für {host} ist ungültig ({error})"
+      "message": "The stored host key for {host} is invalid ({error})"
     },
     "host_key_mismatch": {
-      "message": "Hostschlüssel von {host} stimmt nicht mit dem gespeicherten überein. Wurde der Server neu installiert oder hat sich die Adresse geändert, bitte die Integration neu konfigurieren."
+      "message": "The host key of {host} doesn't match the stored one. If the server was reinstalled or its address changed, please reconfigure the integration."
     },
     "login_rejected": {
-      "message": "Anmeldung an {host} als {username} abgelehnt"
+      "message": "Login to {host} as {username} was rejected"
     },
     "not_connected": {
-      "message": "Nicht verbunden"
+      "message": "Not connected"
     },
     "command_timeout": {
-      "message": "Zeitüberschreitung beim Ausführen von „{command}“"
+      "message": "Timed out running “{command}”"
     },
     "command_failed": {
-      "message": "„{command}“ fehlgeschlagen: {error}"
+      "message": "“{command}” failed: {error}"
     },
     "sudo_check_failed": {
-      "message": "Der Benutzer darf apt-get nicht per sudo ausführen. Bitte Sudo-Passwort bzw. sudoers-Eintrag (NOPASSWD) prüfen."
+      "message": "The sudo check failed. Please check the sudo password or the NOPASSWD rule for apt-get (see README)."
     },
     "package_download_failed": {
-      "message": "Paketquelle liefert einzelne Pakete nicht aus (vermutlich wird der Mirror gerade synchronisiert), auch nach erneutem apt-get update. Es wurde nichts installiert, bitte später erneut versuchen. Details: {error}"
+      "message": "The package source doesn't serve some packages (the mirror is probably being synchronized), even after another apt-get update. Nothing was installed, please try again later. Details: {error}"
+    },
+    "upgrade_already_running": {
+      "message": "An upgrade that wasn't started from here is already running on {host}. Please try again later."
     },
     "upgrade_interrupted": {
-      "message": "Das Update auf {server} endete ohne Ergebnis, z. B. weil der Server neu gestartet wurde. Bitte den Server prüfen."
+      "message": "The upgrade of {host} was interrupted before it finished, e.g. by a restart of the server. Please run `sudo dpkg --configure -a` on the server and then start the update again."
+    },
+    "upgrade_connection_lost": {
+      "message": "The connection to {host} was lost during the upgrade. It continues there, and its result follows as soon as the server can be reached again."
     },
     "upgrade_still_running": {
-      "message": "Das Update auf {server} läuft nach zwei Stunden noch. Es wurde nicht abgebrochen; bitte den Server prüfen."
+      "message": "The upgrade of {host} is taking unusually long and is still running. Its result follows with one of the next checks."
     },
     "docker_inspect_unreadable": {
-      "message": "Antwort von 'docker inspect' nicht lesbar: {error}"
+      "message": "The response of 'docker inspect' is unreadable: {error}"
     },
     "server_busy": {
-      "message": "Auf {server} läuft bereits ein Vorgang, bitte später erneut versuchen"
+      "message": "An operation is already running on {server}, please try again later"
     },
     "no_services_to_restart": {
-      "message": "Auf {server} müssen keine Dienste neu gestartet werden"
+      "message": "No services need restarting on {server}"
     },
     "only_excluded_services": {
-      "message": "Nur Dienste ausstehend, die nicht automatisch neu gestartet werden (Neustart des Servers nötig): {services}"
+      "message": "Only services that are not restarted automatically are pending (the server needs a reboot): {services}"
     },
     "unreachable_after_reboot": {
-      "message": "Server nach dem Neustart nicht erreichbar"
+      "message": "Server not reachable after the reboot"
     },
     "boot_time_unchanged": {
-      "message": "Startzeitpunkt unverändert, der Server wurde offenbar nicht neu gestartet"
+      "message": "Boot time unchanged, the server apparently didn't reboot"
     },
     "guests_not_running": {
-      "message": "Gäste mit Autostart laufen nicht: {guests}"
+      "message": "Autostart guests are not running: {guests}"
     },
     "container_unknown": {
-      "message": "Container nicht mehr im Inventar bekannt, bitte neu inventarisieren"
+      "message": "The container is no longer in the inventory, please rescan"
     },
     "container_not_updatable": {
-      "message": "Für diesen Container ist keine automatische Aktualisierung möglich"
+      "message": "This container can't be updated automatically"
     },
     "server_unreachable": {
-      "message": "Server nicht erreichbar: {error}"
+      "message": "Server not reachable: {error}"
     },
     "maintenance_failed": {
-      "message": "Wartung fehlgeschlagen: {errors}"
+      "message": "Maintenance failed: {errors}"
     },
     "device_without_server": {
-      "message": "Gerät {device_id} gehört zu keinem geladenen Server von Server Updater"
+      "message": "Device {device_id} doesn't belong to a loaded Server Updater server"
     },
     "reboot_reason_kernel": {
-      "message": "Neuer Kernel {newest} installiert, aktiv ist noch {running}"
+      "message": "New kernel {newest} installed, still running {running}"
     },
     "reboot_reason_packages": {
-      "message": "Pakete: {packages}"
+      "message": "Packages: {packages}"
     },
     "reboot_reason_services": {
-      "message": "Dienste mit veralteten Bibliotheken, die nur ein Neustart aktualisiert: {services}"
+      "message": "Services with outdated libraries that only a reboot updates: {services}"
     },
     "container_on_server": {
-      "message": "Container **{container}** auf **{server}**"
+      "message": "container **{container}** on **{server}**"
     },
     "update_failed": {
-      "message": "Paket-Update für {target} fehlgeschlagen:"
+      "message": "Package update for {target} failed:"
     },
     "reboot_failed": {
-      "message": "Neustart für {target} fehlgeschlagen:"
+      "message": "Reboot of {target} failed:"
     },
     "services_restart_failed": {
-      "message": "Neustart der Dienste für {target} fehlgeschlagen:"
+      "message": "Restarting services on {target} failed:"
     },
     "container_update_failed": {
-      "message": "Container-Update für {target} fehlgeschlagen:"
+      "message": "Update of {target} failed:"
     },
     "container_restart_failed": {
-      "message": "Container-Neustart für {target} fehlgeschlagen:"
+      "message": "Restarting {target} failed:"
     },
     "container_stop_failed": {
-      "message": "Container stoppen für {target} fehlgeschlagen:"
+      "message": "Stopping {target} failed:"
     },
     "container_start_failed": {
-      "message": "Container starten für {target} fehlgeschlagen:"
+      "message": "Starting {target} failed:"
     },
     "image_prune_failed": {
-      "message": "Aufräumen der Docker-Images für {target} fehlgeschlagen:"
+      "message": "Pruning Docker images on {target} failed:"
     },
     "version_unknown": {
-      "message": "installiert"
+      "message": "installed"
     },
     "version_one_package": {
-      "message": "{version} (+{count} Paket)"
+      "message": "{version} (+{count} package)"
     },
     "version_packages": {
-      "message": "{version} (+{count} Pakete)"
+      "message": "{version} (+{count} packages)"
     },
     "release_notes_title": {
-      "message": "**{count} Paket-Update(s) verfügbar**"
+      "message": "**{count} package update(s) available**"
     },
     "release_notes_header": {
-      "message": "| Paket | Installiert | Neu |"
+      "message": "| Package | Installed | New |"
+    },
+    "opnsense_key_rejected": {
+      "message": "{host} rejected the API key or secret"
+    },
+    "opnsense_privilege_missing": {
+      "message": "The API user on {host} lacks the “System: Firmware” privilege"
+    },
+    "opnsense_http_status": {
+      "message": "{host} responded with HTTP {status}"
+    },
+    "opnsense_certificate_untrusted": {
+      "message": "The TLS certificate of {host} is not trusted. For a self-signed certificate, turn certificate verification off."
+    },
+    "opnsense_no_firmware_info": {
+      "message": "{host} doesn't provide OPNsense firmware information"
+    },
+    "opnsense_check_failed": {
+      "message": "The update check on OPNsense failed: {error}"
+    },
+    "opnsense_update_not_started": {
+      "message": "{host} did not start the update"
+    },
+    "opnsense_update_incomplete": {
+      "message": "OPNsense couldn't install the update completely. End of the log: {log}"
+    },
+    "opnsense_update_timeout": {
+      "message": "Timed out updating {host}"
+    },
+    "opnsense_no_maintenance": {
+      "message": "The maintenance action doesn't support OPNsense firewalls. Install updates with the update.install action instead."
+    },
+    "opnsense_reboots": {
+      "message": "The firewall reboots automatically after the installation."
+    },
+    "opnsense_reboot_warning": {
+      "message": "**Caution: The firewall reboots automatically after the installation, interrupting the internet connection.**"
+    },
+    "version_one_update": {
+      "message": "{version} (+{count} update)"
+    },
+    "version_updates": {
+      "message": "{version} (+{count} updates)"
+    },
+    "reboot_reason_windows": {
+      "message": "Windows reports a pending reboot"
+    },
+    "windows_login_rejected": {
+      "message": "{host} rejected the login as {username}. If name and password are correct, a local account usually lacks the setting LocalAccountTokenFilterPolicy (see the README)."
+    },
+    "windows_not_admin": {
+      "message": "{username} has no administrator rights on {host}. A local account usually lacks the setting LocalAccountTokenFilterPolicy (see the README)."
+    },
+    "windows_certificate_untrusted": {
+      "message": "The TLS certificate of {host} is not trusted: {error}. For a self-signed certificate, turn certificate verification off."
+    },
+    "windows_search_failed": {
+      "message": "Searching for Windows updates on {host} failed: {error}"
+    },
+    "windows_task_failed": {
+      "message": "The scheduled task to install the updates on {host} could not be started: {error}"
+    },
+    "windows_reboot_first": {
+      "message": "{host} has to be rebooted before more updates can be installed."
+    },
+    "windows_install_failed": {
+      "message": "Windows could not install the updates: {error}"
+    },
+    "windows_updates_failed": {
+      "message": "These updates could not be installed: {updates}"
+    },
+    "windows_update_interrupted": {
+      "message": "Installing the updates on {host} was interrupted, e.g. by a restart of the server. Please start the update again."
     }
   }
 }

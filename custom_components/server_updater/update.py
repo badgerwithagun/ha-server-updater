@@ -12,7 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import ATTR_MAJOR_UPGRADE, DOMAIN
 from .coordinator import ServerUpdaterCoordinator
 from .docker_coordinator import ContainerCoordinator
 from .entity import (
@@ -35,7 +35,14 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up the system package entity and container update entities for a server."""
-    async_add_entities([SystemUpdateEntity(hass.data[DOMAIN][entry.entry_id]["apt"])])
+    system: ServerUpdaterCoordinator = hass.data[DOMAIN][entry.entry_id]["apt"]
+    if system.is_opnsense:
+        async_add_entities([OPNsenseUpdateEntity(system)])
+        return
+    if system.is_windows:
+        async_add_entities([WindowsUpdateEntity(system)])
+        return
+    async_add_entities([SystemUpdateEntity(system)])
 
     coordinator: ContainerCoordinator = hass.data[DOMAIN][entry.entry_id]["docker"]
     async_track_container_entities(
@@ -53,11 +60,11 @@ async def async_setup_entry(
 class SystemUpdateEntity(ServerUpdaterEntity, UpdateEntity):
     """Pending apt package upgrades of the server itself.
 
-    apt has no single "version" for a whole system, so the installed version
-    is the OS release (e.g. "12.7" or "Proxmox VE 9.0.10") and the latest
-    version adds the number of pending packages. That way the entity is "on"
-    exactly while upgrades are pending, and skipping it is re-offered as soon
-    as the set of pending packages changes.
+    The installed version is the OS release (e.g. "12.7" or "Proxmox VE
+    9.0.10"). If the updates include a new release of Proxmox VE or OPNsense,
+    that is the latest version. Otherwise there is no single new version, so it
+    is the installed one plus the number of pending packages. That way the
+    entity is "on" exactly while upgrades are pending.
     """
 
     _attr_translation_key = "system"
@@ -95,15 +102,28 @@ class SystemUpdateEntity(ServerUpdaterEntity, UpdateEntity):
             return None
         if data.update_count == 0:
             return installed
-        key = "version_one_package" if data.update_count == 1 else "version_packages"
-        return async_text(self.hass, key, version=installed, count=data.update_count)
+        if data.new_os_version and data.new_os_version != installed:
+            return data.new_os_version
+        return self._version_with_count(installed, data.update_count)
+
+    def _version_with_count(self, version: str, count: int) -> str:
+        key = "version_one_package" if count == 1 else "version_packages"
+        return async_text(self.hass, key, version=version, count=count)
+
+    def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
+        """Any other version is a pending update.
+
+        Home Assistant's comparison ignores the hotfix number of OPNsense, so
+        26.1.11_10 wouldn't count as newer than 26.1.11_2.
+        """
+        return latest_version != installed_version
 
     @property
     def release_summary(self) -> str | None:
         data = self._data
         if data is None or data.update_count == 0:
             return None
-        summary = ", ".join(pkg.name for pkg in data.packages)
+        summary = ", ".join(pkg.kb or pkg.name for pkg in data.packages)
         if len(summary) > MAX_RELEASE_SUMMARY:
             summary = summary[: MAX_RELEASE_SUMMARY - 1].rsplit(", ", 1)[0] + " …"
         return summary
@@ -131,8 +151,57 @@ class SystemUpdateEntity(ServerUpdaterEntity, UpdateEntity):
         )
 
     async def async_install(self, version: str | None, backup: bool, **kwargs) -> None:
-        """Run apt-get update && dist-upgrade on the server (without reboot)."""
+        """Install the pending updates (without reboot)."""
         await self.coordinator.async_apply_updates(reboot=False)
+
+
+class OPNsenseUpdateEntity(SystemUpdateEntity):
+    """Pending updates of an OPNsense firewall within its release series."""
+
+    _attr_translation_key = "firmware"
+
+    @property
+    def release_summary(self) -> str | None:
+        summary = super().release_summary
+        if summary is None or not self._data.update_reboots:
+            return summary
+        return async_text(self.hass, "opnsense_reboots")
+
+    @property
+    def in_progress(self) -> bool:
+        return self.coordinator.busy or self.coordinator.rebooting
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        data = self._data
+        return {ATTR_MAJOR_UPGRADE: data.major_upgrade if data else None}
+
+    async def async_release_notes(self) -> str | None:
+        notes = await super().async_release_notes()
+        if notes is None or not self._data.update_reboots:
+            return notes
+        return f"{async_text(self.hass, 'opnsense_reboot_warning')}\n\n{notes}"
+
+
+class WindowsUpdateEntity(SystemUpdateEntity):
+    """Pending Windows updates; the versions are builds of Windows."""
+
+    _attr_translation_key = "windows"
+
+    def _version_with_count(self, version: str, count: int) -> str:
+        key = "version_one_update" if count == 1 else "version_updates"
+        return async_text(self.hass, key, version=version, count=count)
+
+    async def async_release_notes(self) -> str | None:
+        data = self._data
+        if data is None or data.update_count == 0:
+            return None
+        return "\n".join(
+            f"- [{pkg.name}](https://support.microsoft.com/help/{pkg.kb.removeprefix('KB')})"
+            if pkg.kb
+            else f"- {pkg.name}"
+            for pkg in data.packages
+        )
 
 
 class ContainerUpdateEntity(ContainerEntity, UpdateEntity):

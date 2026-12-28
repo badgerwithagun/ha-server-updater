@@ -1,351 +1,379 @@
 # Changelog
 
-Alle nennenswerten Änderungen an diesem Projekt werden hier dokumentiert.
-Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
-Versionsnummern folgen [Semantic Versioning](https://semver.org/lang/de/).
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version numbers
+follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Hinzugefügt
+## [0.12.0] - 2026-12-28
 
-- Statt einen privaten Schlüssel einzufügen, kann der Pfad einer Schlüsseldatei auf
-  dem Home-Assistant-Server angegeben werden. Der Schlüssel wird dann nicht in Home
-  Assistant gespeichert.
+### Added
 
-### Sicherheit
+- **Windows Server** (2019, 2022 and 2025, with and without a domain): search for
+  and install Windows updates, show whether a reboot is needed, and trigger
+  reboots. Works over WinRM; nothing has to be installed on the server. Setup and
+  behaviour are described in the README under "Windows Server".
+- `run_maintenance` can maintain Windows servers too, but only ones selected
+  explicitly.
 
-- Beim Hinzufügen eines Servers wird der Fingerabdruck seines SSH-Hostschlüssels
-  angezeigt und muss bestätigt werden, bevor Zugangsdaten übertragen werden.
-  Bisher wurde der erste Schlüssel ungeprüft akzeptiert.
-- Der empfohlene sudoers-Eintrag erlaubt nur noch die tatsächlich genutzten
-  Befehle. Der bisherige gab `apt-get` mit beliebigen Optionen frei, was vollem
-  Root-Zugriff entspricht. Bestehende Einträge funktionieren weiter, sollten
-  aber ersetzt werden.
-- `server_updater.run_maintenance` können nur noch Administratoren direkt
-  ausführen. Bisher konnte jeder Benutzer damit alle Server aktualisieren und
-  neu starten. Automationen funktionieren unverändert.
-- Weiterleitungen von Container-Registries werden nur noch über HTTPS verfolgt.
-  Bisher konnte eine Registry Home Assistant auf unverschlüsselte, z. B. interne
-  Adressen weiterleiten.
+### Changed
 
-### Behoben
+- The project is now in English: README, changelog, release notes and
+  contribution guide. The German README lives on as `README.de.md`. The user
+  interface remains available in English and German.
 
-- LXC-Container: „Letzter Start“ zeigte den Start des Hosts, und ein erfolgreicher
-  Neustart wurde als fehlgeschlagen gemeldet. Jetzt zählt der Start des Containers.
-- Raspberry Pi OS und Debian 13: Kernel anderer Varianten (z. B. `rpi-v8` neben dem
-  laufenden `rpi-v7`) lösen keinen dauerhaften Hinweis „Neustart erforderlich“ mehr aus.
-- Fehlermeldungen zu fehlgeschlagenen Befehlen zeigten `{command}` statt des Befehls.
-- Paket-Updates laufen als systemd-Dienst und werden durch eine unterbrochene
-  SSH-Verbindung oder einen Neustart von Home Assistant nicht mehr abgebrochen.
-  Der empfohlene sudoers-Eintrag wurde dafür erweitert; ohne die neuen Rechte läuft
-  das Update wie bisher in der SSH-Sitzung.
-- Die Einrichtung schlug mit dem empfohlenen sudoers-Eintrag fehl, weil sie
-  `sudo true` ausführte. Geprüft wird jetzt mit `sudo apt-get --version`.
+## [0.11.0] - 2026-12-27
 
-### Geändert
+Many ideas in this version come from the fork by Graham Crockford
+(badgerwithagun), as does the English README. Many thanks!
 
-- Fehlermeldungen, Benachrichtigungen, Neustart-Gründe und Versionshinweise
-  erscheinen in der Sprache von Home Assistant (Deutsch oder Englisch) statt
-  immer auf Deutsch. Das gilt auch für `error` in `server_updater_event`.
-- Log-Meldungen sind jetzt auf Englisch, wie in Home Assistant üblich.
-- Die README gibt es jetzt auch auf Englisch (`README.en.md`).
+### Added
+
+- **Updates run independently of the SSH connection**, as a systemd unit of their
+  own on the server. If the connection drops or Home Assistant restarts, the
+  update runs to completion, its result is reported afterwards and a requested
+  reboot is made up for. Needs the new sudoers rule from the README; otherwise the
+  update runs in the SSH session as before.
+- **Key file**: instead of pasting the private key, you can enter the path to a
+  file. The key is then not stored in Home Assistant.
+- The README is now also available in English (`README.en.md`).
+
+### Changed
+
+- The fingerprint of the SSH host key is confirmed in a step of its own, together
+  with the command to compare it. Credentials already entered are kept.
+
+### Fixed
+
+- **Boot time in LXC containers**: "Last boot" showed the host's boot time, and
+  reboots were reported as failed.
+- **Kernel comparison** on Debian 13, backports and Raspberry Pi OS: a kernel of
+  another flavour (e.g. `cloud-amd64`, `rpi-v8`) caused a permanent reboot notice.
+- The sudo check during setup failed with the sudoers rule recommended in the
+  README.
+
+### Security
+
+- **Narrower sudoers rule in the README, please adopt it on your servers.** The
+  previous recommendation allowed arbitrary commands as root through options of
+  `apt-get`. The new rule only allows the commands the integration runs.
+- The host key now has to be confirmed when adding a server, before credentials are
+  sent. Previously it was accepted unchecked the first time.
+- Only administrators may run the `run_maintenance` action. Automations aren't
+  affected, but scripts started by other users are.
+- Redirects from container registries are only followed over HTTPS.
+
+## [0.10.1] - 2026-12-26
+
+### Changed
+
+- **OPNsense and Proxmox VE**: "Latest version" now shows the actual new version
+  (e.g. `26.1.11_10` or `Proxmox VE 9.0.11`) instead of the installed one with the
+  number of packages. The number only appears if nothing but other packages is
+  updated.
+
+## [0.10.0] - 2026-12-26
+
+### Changed
+
+- **Completely in German and English**, including the OPNsense texts (thanks to
+  badgerwithagun for most of the translation): error messages, notifications,
+  reboot reasons and release notes appear in Home Assistant's language (German or
+  English) instead of always in German. This also applies to `error` in
+  `server_updater_event`.
+- Log messages are now in English, as is customary in Home Assistant.
+
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- **OPNsense firewalls**: checking for and installing updates through the OPNsense
+  API, with a single `update` entity, "Firmware". Only needs an API key with the
+  `System: Firmware` privilege, no SSH. If OPNsense reboots by itself after an
+  update, the entity warns about it beforehand. Major upgrades are only shown, not
+  installed.
+
+### Changed
+
+- When adding an entry, you first choose between a Linux server and an OPNsense
+  firewall.
 
 ## [0.8.1] - 2026-12-04
 
-### Behoben
+### Fixed
 
-- Wartungsaktion: Das ausgewählte Gerät wird in neueren Home-Assistant-Versionen über
-  `config_entry_id` seinem Server zugeordnet statt über das veraltete
-  `device.config_entries` (entfällt mit 2027.10). Ältere Versionen nutzen
-  weiter `config_entries`.
-- Das Server-Gerät für die Container-Verknüpfung wird in neueren Home-Assistant-
-  Versionen mit `async_get_device_by_identifier` gesucht statt mit dem
-  veralteten `async_get_device` (entfällt mit 2027.8).
+- Maintenance action: in newer Home Assistant versions, the selected device is
+  matched to its server through `config_entry_id` instead of the deprecated
+  `device.config_entries` (removed in 2027.10). Older versions keep using
+  `config_entries`.
+- In newer Home Assistant versions, the server device that containers are linked to
+  is looked up with `async_get_device_by_identifier` instead of the deprecated
+  `async_get_device` (removed in 2027.8).
 
 ## [0.8.0] - 2026-11-04
 
-### Hinzugefügt
+### Added
 
-- **Neustart für Dienste, die nur ein Server-Neustart aktualisiert**: Meldet
-  needrestart Dienste wie `dbus.service` oder `systemd-logind.service`, die
-  bewusst nicht einzeln neu gestartet werden, gilt der Server als
-  neustartbedürftig. `Neustart erforderlich` geht an (neues Attribut
-  `services_requiring_reboot`), und unter *Reparaturen* erscheint die
-  Meldung „Neustart erforderlich“, die den Server per Klick neu startet –
-  wie bei Kernel-Updates. Die Wartungsaktion mit `reboot: if_required`
-  berücksichtigt das ebenfalls.
+- **Reboot for services that only a server reboot updates**: if needrestart reports
+  services such as `dbus.service` or `systemd-logind.service`, which are
+  deliberately not restarted individually, the server counts as needing a reboot.
+  `Reboot required` turns on (new attribute `services_requiring_reboot`), and
+  *Repairs* shows the "Reboot required" notice, which reboots the server with one
+  click, as with kernel updates. The maintenance action with `reboot: if_required`
+  takes this into account as well.
 
-### Geändert
+### Changed
 
-- Sensor `Neu zu startende Dienste` und Button `Dienste neu starten`
-  erscheinen jetzt von selbst, sobald needrestart auf dem Server installiert
-  wird; bisher war dafür ein Neuladen der Integration nötig.
-- README: Hinweis, dass needrestart auf Debian und Proxmox VE erst
-  installiert werden muss (`apt install needrestart`).
+- The `Services to restart` sensor and the `Restart services` button now appear by
+  themselves once needrestart is installed on the server; previously the
+  integration had to be reloaded.
+- README: note that needrestart has to be installed first on Debian and Proxmox VE
+  (`apt install needrestart`).
 
 ## [0.7.2] - 2026-11-04
 
-### Behoben
+### Fixed
 
-- Button `Dienste neu starten` ist nur noch verfügbar, wenn es Dienste
-  gibt, die er auch neu starten darf. Stehen nur geschützte Dienste wie
-  `dbus.service` oder `systemd-logind.service` aus (dafür ist ein Neustart
-  des Servers nötig), führte ein Druck bisher zu einem Fehler im Log.
-- Container-Geräte werden ab Home Assistant 2026.12 per `via_device_id` mit
-  dem Server verknüpft statt über das veraltete `via_device` (entfällt mit
-  2027.8). Ältere Versionen nutzen weiter `via_device`.
-- Warnung „has an update listener and should use it for scheduling a
-  reload“ beim Neu-Konfigurieren behoben: Optionsänderungen laden den
-  Eintrag jetzt über `OptionsFlowWithReload` neu (ab HA 2025.8), ohne
-  Update-Listener.
+- The `Restart services` button is only available if there are services it may
+  restart. If only protected services such as `dbus.service` or
+  `systemd-logind.service` were pending (which need a reboot of the server),
+  pressing it used to cause an error in the log.
+- From Home Assistant 2026.12 on, container devices are linked to the server with
+  `via_device_id` instead of the deprecated `via_device` (removed in 2027.8). Older
+  versions keep using `via_device`.
+- Fixed the warning "has an update listener and should use it for scheduling a
+  reload" when reconfiguring: option changes now reload the entry through
+  `OptionsFlowWithReload` (from HA 2025.8 on), without an update listener.
 
 ## [0.7.1] - 2026-11-04
 
-### Behoben
+### Fixed
 
-- Paket-Updates schlugen mit `sudo: DEBIAN_FRONTEND=noninteractive: command
-  not found` fehl, u. a. mit sudo-rs (Standard ab Ubuntu 25.10). Die
-  Variable stand hinter `--` und wurde dadurch als Befehl ausgeführt; sie
-  wird jetzt vor dem Befehl übergeben.
-- Lehnt sudo das Setzen der Variable ab (z. B. eng gefasste sudoers-Regel
-  nur für `/usr/bin/apt-get` ohne `SETENV`), wird das Update ohne sie
-  ausgeführt statt abzubrechen. Bis dahin wurde nichts installiert.
+- Package updates failed with `sudo: DEBIAN_FRONTEND=noninteractive: command not
+  found`, among others with sudo-rs (the default from Ubuntu 25.10 on). The variable
+  came after `--` and was therefore run as a command; it is now passed before the
+  command.
+- If sudo refuses to set the variable (e.g. a narrow sudoers rule for only
+  `/usr/bin/apt-get` without `SETENV`), the update runs without it instead of
+  aborting. Nothing had been installed up to that point.
 
 ## [0.7.0] - 2026-11-03
 
-### Hinzugefügt
+### Added
 
-- **Neu konfigurieren**: Host/IP, Port, Name, Benutzer, Passwort,
-  privater Schlüssel, Passphrase und sudo-Einstellungen lassen sich über
-  „Neu konfigurieren“ ändern, ohne den Server zu löschen. Leere
-  Passwort-/Schlüsselfelder behalten die gespeicherten Werte; die Verbindung
-  wird vor dem Speichern getestet.
-- **Erneute Authentifizierung**: Wird die Anmeldung abgelehnt oder hat sich
-  der Hostschlüssel geändert, startet Home Assistant einen
-  Reauth-Dialog, statt den Server nur als nicht verfügbar zu zeigen.
+- **Reconfigure**: host/IP, port, name, user, password, private key, passphrase and
+  sudo settings can be changed through "Reconfigure" without deleting the server.
+  Empty password/key fields keep the stored values; the connection is tested before
+  saving.
+- **Reauthentication**: if the login is rejected or the host key has changed, Home
+  Assistant starts a reauthentication dialog instead of only showing the server as
+  unavailable.
 
-### Sicherheit
+### Security
 
-- **SSH-Hostschlüssel werden jetzt geprüft.** Bisher wurde jeder
-  Hostschlüssel akzeptiert, wodurch ein Angreifer im Netzwerk
-  (Man-in-the-Middle) Passwort und Sudo-Passwort hätte abgreifen können.
-  Der Schlüssel wird beim ersten Verbinden gespeichert (bestehende Einträge
-  beim ersten Abruf nach dem Update); ein geänderter Schlüssel muss mit
-  angezeigtem Fingerabdruck ausdrücklich bestätigt werden, bevor
-  Zugangsdaten gesendet werden.
-- SSH-Verbindungen nutzen nur noch die in der Integration hinterlegten
-  Zugangsdaten – keine Schlüssel, kein SSH-Agent und keine `~/.ssh/config`
-  des Home-Assistant-Hosts.
-- Container-IDs, Image-Namen, Compose-Dateien/-Verzeichnisse und
-  Compose-Dienstnamen (stammen aus Labels auf dem Zielserver) werden mit
-  `shlex.quote` maskiert, statt in einfache Anführungszeichen gesetzt bzw.
-  unmaskiert übernommen zu werden.
-- Registry-Auth-Endpunkte (`WWW-Authenticate: realm`) werden nur noch über
-  HTTPS angefragt.
+- **SSH host keys are now verified.** Previously any host key was accepted, so an
+  attacker in the network (man in the middle) could have captured the password and
+  sudo password. The key is stored on first connection (for existing entries, on the
+  first check after the update); a changed key must be confirmed explicitly, with
+  its fingerprint shown, before credentials are sent.
+- SSH connections only use the credentials stored in the integration: no keys, SSH
+  agent or `~/.ssh/config` of the Home Assistant host.
+- Container IDs, image names, Compose files/directories and Compose service names
+  (which come from labels on the target server) are escaped with `shlex.quote`
+  instead of being put in single quotes or used unescaped.
+- Registry authentication endpoints (`WWW-Authenticate: realm`) are only contacted
+  over HTTPS.
 
-### Behoben
+### Fixed
 
-- Die Prüfung, ob Compose-Dateien existieren, lief bei mehreren Dateien
-  nur für die erste mit sudo.
-- Optionsänderungen laden den Eintrag weiterhin neu, reine Datenänderungen
-  (z. B. das Speichern des Hostschlüssels) nicht mehr.
+- With several Compose files, the check whether they exist only used sudo for the
+  first one.
+- Option changes still reload the entry, but pure data changes (e.g. storing the
+  host key) no longer do.
 
 ## [0.6.0] - 2026-10-30
 
-### Hinzugefügt
+### Added
 
-- **Neustart-Überwachung**: Nach jedem Neustart-Befehl wird nach ca. drei
-  Minuten und danach minütlich (bis 15 Minuten) geprüft, ob der Server
-  erreichbar ist, einen neuen Startzeitpunkt hat und – auf Proxmox VE – alle
-  Autostart-Gäste laufen. Andernfalls gibt es eine Fehlermeldung mit Grund.
-- `binary_sensor.<server>_reachable` (Konnektivität, bleibt auch bei
-  ausgefallenem Server verfügbar) und `sensor.<server>_last_boot`
-  (letzter Start).
-- **Proxmox VE**: `binary_sensor.<server>_autostart_guests_stopped` meldet
-  Gäste mit „Beim Booten starten“, die nicht laufen (per `pvesh`). Das
-  geordnete Herunterfahren der Gäste beim Neustart übernimmt weiterhin
-  Proxmox VE selbst (`pve-guests`).
-- **needrestart**: `sensor.<server>_services_to_restart` und Button
-  `Dienste neu starten` für Dienste mit veralteten Bibliotheken – ohne
-  Neustart des Servers. Kritische Dienste (dbus, systemd-*, getty, docker,
-  containerd, pve-guests, lxc, qemu-server, pve-ha-*) werden dabei
-  ausgelassen.
-- **Docker**: Schalter `Läuft` pro Container (`docker start`/`stop`, mit
-  Attributen `state`/`status`) und Server-Button `Ungenutzte Images
-  aufräumen` (`docker image prune -f`). Gestoppte Container mit
-  Neustart-Richtlinie (oder aus Home Assistant gestoppte) bleiben jetzt im
-  Inventar.
-- **Wartungsaktion** `server_updater.run_maintenance` für zeitgesteuerte
-  Automationen: Paket-Updates, optional Container-Updates, Images aufräumen,
-  Dienste neu starten, Neustart nie/bei Bedarf/immer – für alle oder
-  ausgewählte Server, mit optionaler Zusammenfassung als Antwort.
-- **Ereignisse & Benachrichtigungen**: Jede Aktion feuert
-  `server_updater_event` mit Ergebnis; Fehler erzeugen zusätzlich eine
-  Benachrichtigung in Home Assistant, die bei späterem Erfolg wieder
-  verschwindet (in den Optionen abschaltbar).
-- Automatisierte Tests (`tests/`) mit simuliertem Server, laufen in der CI.
+- **Reboot monitoring**: after every reboot command, the integration checks after
+  about three minutes and then every minute (for up to 15 minutes) whether the server
+  is reachable, has a new boot time and, on Proxmox VE, has all autostart guests
+  running. Otherwise there is an error message with the reason.
+- `binary_sensor.<server>_reachable` (connectivity, stays available even when the
+  server is down) and `sensor.<server>_last_boot` (last boot).
+- **Proxmox VE**: `binary_sensor.<server>_autostart_guests_stopped` reports guests
+  with "Start at boot" that aren't running (through `pvesh`). Proxmox VE itself
+  (`pve-guests`) still takes care of shutting down guests cleanly on a reboot.
+- **needrestart**: `sensor.<server>_services_to_restart` and the `Restart services`
+  button for services with outdated libraries, without rebooting the server. Critical
+  services (dbus, systemd-*, getty, docker, containerd, pve-guests, lxc, qemu-server,
+  pve-ha-*) are left out.
+- **Docker**: `Running` switch per container (`docker start`/`stop`, with the
+  attributes `state`/`status`) and the server button `Prune unused images`
+  (`docker image prune -f`). Stopped containers with a restart policy (or stopped from
+  Home Assistant) now stay in the inventory.
+- **Maintenance action** `server_updater.run_maintenance` for scheduled automations:
+  package updates, optionally container updates, pruning images and restarting
+  services, reboot never/if required/always, for all or selected servers, with an
+  optional summary as the response.
+- **Events & notifications**: every action fires `server_updater_event` with its
+  outcome; failures additionally create a notification in Home Assistant that
+  disappears again after a later success (can be turned off in the options).
+- Automated tests (`tests/`) with a simulated server, run in CI.
 
-### Geändert
+### Changed
 
-- Der Container-Laufzustand wird bei jeder regulären Abfrage mit einem
-  `docker ps -a` per SSH gelesen (bisher nur Registry-Abfragen).
-- Update-Fehler über die Buttons werden nicht mehr nur geloggt, sondern auch
-  gemeldet (Ereignis/Benachrichtigung). Ein zweiter Update-Vorgang während
-  eines laufenden wird mit Fehlermeldung abgelehnt statt still ignoriert.
+- The containers' running state is read on every regular check with a `docker ps -a`
+  over SSH (previously only registry requests).
+- Update failures from the buttons are no longer only logged but also reported
+  (event/notification). A second update while one is running is refused with an error
+  message instead of being silently ignored.
 
 ## [0.5.0] - 2026-10-30
 
-### Hinzugefügt
+### Added
 
-- Button `Neu starten` pro Server (`button.<server>_reboot`): startet den
-  Server neu, ohne vorher Updates einzuspielen – zusätzlich zu
-  `Aktualisieren und neu starten`.
-- Button `Neu starten` pro Docker-Container (`button.<container>_restart`):
-  führt `docker restart` aus. Gibt es für jeden laufenden Container, auch
-  für solche ohne `update`-Entität (z. B. lokal gebaute Images); diese
-  bekommen dafür jetzt ebenfalls ein eigenes Gerät.
-- Reparatur-Hinweis „Neustart erforderlich“ ist jetzt direkt behebbar:
-  „Beheben“ unter Einstellungen → System → Reparaturen startet den Server
-  nach Bestätigung neu.
-- Kernel-Updates werden als Neustart-Grund erkannt, wenn unter `/boot` ein
-  neuerer Kernel (gleicher Variante, z. B. `-pve`) liegt als der laufende.
-  Dadurch erscheint der Reparatur-Hinweis jetzt auch auf Proxmox VE, das bei
-  Kernel-Updates keine `/var/run/reboot-required` anlegt. Neue Attribute
-  `running_kernel` und `newest_kernel` am `reboot_required`-Sensor.
+- `Reboot` button per server (`button.<server>_reboot`): reboots the server without
+  installing updates first, in addition to `Update and reboot`.
+- `Restart` button per Docker container (`button.<container>_restart`): runs
+  `docker restart`. Available for every running container, including ones without an
+  `update` entity (e.g. locally built images), which now get a device of their own for
+  this.
+- The "Reboot required" repair notice can now be fixed directly: "Fix" under
+  Settings → System → Repairs reboots the server after confirmation.
+- Kernel updates are recognised as a reason to reboot if `/boot` contains a newer
+  kernel (of the same flavour, e.g. `-pve`) than the running one. The repair notice
+  therefore now also appears on Proxmox VE, which doesn't create
+  `/var/run/reboot-required` for kernel updates. New attributes `running_kernel` and
+  `newest_kernel` on the `reboot_required` sensor.
 
-### Geändert
+### Changed
 
-- Nach einem Neustart (Button, `Aktualisieren und neu starten` oder
-  Reparatur-Hinweis) wird der Server nach ca. drei Minuten erneut geprüft,
-  statt sofort – die sofortige Abfrage lief bisher gegen den gerade
-  herunterfahrenden Server.
+- After a reboot (button, `Update and reboot` or repair notice), the server is checked
+  again after about three minutes instead of immediately; the immediate check used to
+  hit the server while it was shutting down.
 
 ## [0.4.1] - 2026-10-12
 
-### Geändert
+### Changed
 
-- Scheitert `apt-get dist-upgrade` am Herunterladen einzelner Pakete (z. B.
-  `404 Not Found`, weil der Mirror gerade synchronisiert), werden die
-  Paketlisten nach 30 s erneut und ohne HTTP-Cache geladen und das Upgrade
-  einmal wiederholt. Da apt bei fehlgeschlagenem Download nichts installiert,
-  ist das gefahrlos. Scheitert auch der zweite Versuch, gibt es eine
-  verständliche Fehlermeldung statt der reinen apt-Ausgabe.
+- If `apt-get dist-upgrade` fails to download individual packages (e.g.
+  `404 Not Found` because the mirror is being synchronised), the package lists are
+  fetched again after 30 s, bypassing HTTP caches, and the upgrade is retried once.
+  This is safe, as apt doesn't install anything when a download fails. If the second
+  attempt fails too, there is an understandable error message instead of apt's raw
+  output.
 
 ## [0.4.0] - 2026-10-12
 
-### Hinzugefügt
+### Added
 
-- `update`-Entität „Systempakete“ pro Server: Ausstehende Paket-Updates
-  erscheinen unter Einstellungen → Updates neben Core, Add-ons und HACS.
-  Installierte Version = OS-Stand (Proxmox VE aus `pveversion`, Debian aus
-  `/etc/debian_version`, sonst `/etc/os-release`), neueste Version = OS-Stand
-  plus Anzahl ausstehender Pakete. Versionshinweise listen alle Pakete mit
-  alter → neuer Version; „Installieren“ führt `apt-get dist-upgrade` aus.
-- Reparatur-Hinweis „Neustart erforderlich“ unter Einstellungen → System →
-  Reparaturen, solange der Server `/var/run/reboot-required` meldet.
+- "System packages" `update` entity per server: pending package updates appear under
+  Settings → Updates next to Core, add-ons and HACS. Installed version = OS release
+  (Proxmox VE from `pveversion`, Debian from `/etc/debian_version`, otherwise
+  `/etc/os-release`), latest version = OS release plus the number of pending packages.
+  The release notes list all packages with old → new version; "Install" runs
+  `apt-get dist-upgrade`.
+- "Reboot required" repair notice under Settings → System → Repairs while the server
+  reports `/var/run/reboot-required`.
 
-### Entfernt
+### Removed
 
-- `binary_sensor.<server>_updates_available` (ersetzt durch die
-  `update`-Entität „Systempakete“). Der verwaiste Registry-Eintrag wird beim
-  Start automatisch entfernt.
+- `binary_sensor.<server>_updates_available` (replaced by the "System packages"
+  `update` entity). The orphaned registry entry is removed automatically on startup.
 
 ## [0.3.1] - 2026-10-12
 
-### Behoben
+### Fixed
 
-- Installieren-Button erschien nie: Die `com.docker.compose.*`-Labels wurden
-  aus den Image-Labels statt aus den Container-Labels gelesen, wodurch kein
-  Compose-Container als installierbar erkannt wurde. Jetzt werden Image- und
-  Container-Labels zusammengeführt.
-- Doppelte Container-Entitäten und -Geräte (`update.<name>_2`, `_3`, …):
-  Entitäten waren an die Container-ID gebunden, die sich bei jedem
-  Neuerstellen ändert. Sie sind jetzt an den Containernamen gebunden;
-  verwaiste Entitäten/Geräte (auch aus älteren Versionen) werden nach jedem
-  erfolgreichen Scan entfernt, bevor neue angelegt werden.
-- Für Container, deren Update-Stand nicht ermittelbar ist (z. B. lokal
-  gebaute Images), wurde entgegen der Dokumentation trotzdem eine dauerhaft
-  nicht verfügbare Entität angelegt. Entitäten entstehen jetzt erst, sobald
-  der Abgleich mit der Registry einmal gelungen ist.
+- The install button never appeared: the `com.docker.compose.*` labels were read from
+  the image labels instead of the container labels, so no Compose container was
+  recognised as installable. Image and container labels are now merged.
+- Duplicate container entities and devices (`update.<name>_2`, `_3`, …): entities were
+  tied to the container ID, which changes every time a container is recreated. They are
+  now tied to the container name; orphaned entities/devices (including those from older
+  versions) are removed after every successful scan before new ones are created.
+- Contrary to the documentation, a permanently unavailable entity was created for
+  containers whose update state can't be determined (e.g. locally built images).
+  Entities are now only created once the comparison with the registry has succeeded.
 
-### Geändert
+### Changed
 
-- Abhängigkeit `asyncssh` nicht mehr exakt auf 2.23.1 fixiert (`>=2.23.1`),
-  da Home Assistant inzwischen selbst 2.24.0 mitbringt und der exakte Pin
-  damit kollidiert (hassfest-Fehler).
-- `update`-Entitäten zeigen während einer laufenden Installation den
-  Fortschrittszustand (`in_progress`) an.
+- The `asyncssh` dependency is no longer pinned to exactly 2.23.1 (`>=2.23.1`), as Home
+  Assistant itself now ships 2.24.0 and the exact pin conflicts with it (hassfest
+  error).
+- `update` entities show the progress state (`in_progress`) during an installation.
 
 ## [0.3.0] - 2026-08-13
 
-### Hinzugefügt
+### Added
 
-- Installieren-Button für Docker-Container-`update`-Entitäten, sofern der
-  Container von Docker Compose (v2) verwaltet wird (erkannt über die
-  `com.docker.compose.*`-Labels) und die zugehörige Compose-Datei beim
-  letzten Scan noch am hinterlegten Pfad existierte. Führt
-  `docker compose pull` + `up -d` für genau diesen Service aus, wodurch
-  Volumes/Netzwerke/Env korrekt aus der Original-Compose-Datei übernommen
-  werden. Nach dem Update wird automatisch neu inventarisiert. Container
-  ohne diese Labels bleiben wie zuvor rein informativ.
+- Install button for the `update` entities of Docker containers, provided the container
+  is managed by Docker Compose (v2) (detected through the `com.docker.compose.*` labels)
+  and its Compose file still existed at the recorded path during the last scan. Runs
+  `docker compose pull` + `up -d` for exactly this service, so volumes, networks and
+  environment are taken correctly from the original Compose file. The inventory is
+  rescanned automatically after the update. Containers without these labels remain
+  purely informational.
 
 ## [0.2.0] - 2026-08-13
 
-### Hinzugefügt
+### Added
 
-- Docker-Container-Erkennung und Update-Anzeige pro Server: Ein neuer
-  Button `Container neu inventarisieren` listet laufende Docker-Container
-  per SSH auf; für jeden Container, dessen Image-Update sich zuverlässig
-  über die jeweilige Registry (Docker Hub, GHCR o. Ä.) bestimmen lässt,
-  wird automatisch eine `update`-Entität angelegt bzw. bei Verschwinden des
-  Containers wieder entfernt. Die reguläre Abfrage prüft nur bekannte
-  Container erneut (per Digest-Abgleich, ohne SSH), das teure Inventar-Scan
-  passiert nur beim Start der Integration und auf Knopfdruck. Bewusst ohne
-  automatisches Installieren (siehe README).
+- Docker container detection and update display per server: a new button,
+  `Rescan containers`, lists running Docker containers over SSH; an `update` entity is
+  created automatically for every container whose image update can be determined reliably
+  through its registry (Docker Hub, GHCR etc.), and removed again when the container
+  disappears. The regular check only re-checks known containers (by comparing digests,
+  without SSH); the expensive inventory scan only runs when the integration starts and at
+  the press of the button. Deliberately without automatic installation (see README).
 
 ## [0.1.2] - 2026-08-13
 
-### Behoben
+### Fixed
 
-- SSH-Port wurde vom `NumberSelector` des Config Flow als Fließkommazahl
-  übermittelt, was `asyncssh` mit "Int or String expected" quittierte.
-  Der Port wird jetzt zuverlässig als Ganzzahl übernommen.
-- Kopierte private Schlüssel schlugen mit "Invalid private key" fehl, wenn
-  sie CRLF-Zeilenumbrüche oder Leerzeichen am Zeilenende enthielten (z. B.
-  durch Copy-Paste aus manchen Browsern/Editoren). Der Schlüsseltext wird
-  vor dem Parsen normalisiert.
+- The config flow's `NumberSelector` passed the SSH port as a floating-point number,
+  which `asyncssh` answered with "Int or String expected". The port is now reliably
+  treated as an integer.
+- Copied private keys failed with "Invalid private key" if they contained CRLF line
+  breaks or trailing spaces (e.g. from copying and pasting in some browsers/editors). The
+  key text is normalised before parsing.
 
-### Geändert
+### Changed
 
-- Config Flow auf ein einzelnes Formular reduziert (statt vier
-  Schritten ohne Zurück-Möglichkeit). Bei fehlgeschlagenem
-  Verbindungstest bleiben alle eingegebenen Werte erhalten und lassen sich
-  direkt korrigieren und erneut absenden.
-- Fehlermeldungen bei fehlgeschlagener Verbindung zeigen jetzt die konkrete
-  Ursache (z. B. Timeout, falsches Passwort, ungültiger Schlüssel) statt
-  eines generischen "Verbindung fehlgeschlagen".
-- Beschreibungstext im Config Flow erklärt jetzt im Detail, wie ein
-  privater SSH-Schlüssel korrekt eingefügt wird.
+- Config flow reduced to a single form (instead of four steps with no way back). If the
+  connection test fails, all values entered are kept and can be corrected and submitted
+  again directly.
+- Error messages for a failed connection now show the actual cause (e.g. timeout, wrong
+  password, invalid key) instead of a generic "Failed to connect".
+- The description in the config flow now explains in detail how to paste a private SSH
+  key correctly.
 
 ## [0.1.1] - 2026-08-13
 
-### Behoben
+### Fixed
 
-- Config Flow: Der Verbindungstest schlug beim Hinzufügen jedes Servers
-  immer mit „Nicht verbunden" fehl, unabhängig von den Zugangsdaten, weil
-  die SSH-Verbindung vor dem Test nie tatsächlich aufgebaut wurde.
+- Config flow: the connection test always failed with "Not connected" when adding any
+  server, regardless of the credentials, because the SSH connection was never actually
+  established before the test.
 
 ## [0.1.0] - 2026-08-13
 
-### Hinzugefügt
+### Added
 
-- Erste Version der Server-Updater-Integration
-- Config Flow für beliebig viele Server (Passwort- oder Key-Auth, Sudo-Optionen)
-- `binary_sensor` für verfügbare Updates und ausstehenden Neustart
-- `button` zum Aktualisieren sowie Aktualisieren + Neustarten
-- HACS-Kompatibilität (`hacs.json`, versioniertes `manifest.json`)
+- First version of the Server Updater integration
+- Config flow for any number of servers (password or key authentication, sudo options)
+- `binary_sensor` for available updates and a pending reboot
+- `button` for updating, and for updating and rebooting
+- HACS compatibility (`hacs.json`, versioned `manifest.json`)
 
-[Unreleased]: https://github.com/Internerd/ha-server-updater/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Internerd/ha-server-updater/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Internerd/ha-server-updater/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/Internerd/ha-server-updater/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/Internerd/ha-server-updater/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/Internerd/ha-server-updater/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/Internerd/ha-server-updater/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Internerd/ha-server-updater/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Internerd/ha-server-updater/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/Internerd/ha-server-updater/compare/v0.7.1...v0.7.2

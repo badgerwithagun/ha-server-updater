@@ -1,78 +1,105 @@
-"""Registry requests: redirects are only followed over HTTPS."""
+"""Requests to container registries: HTTPS only, also after redirects."""
 from __future__ import annotations
 
+import json
+from types import SimpleNamespace
+
 import pytest
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from custom_components.server_updater.docker_registry import (
-    RegistryError,
-    async_check_for_update,
-    async_get_remote_digest,
-    parse_image_reference,
-)
+from custom_components.server_updater.docker_registry import async_check_for_update
 
-IMAGE = "registry.example/app:1"
-PING = "https://registry.example/v2/"
-MANIFEST = "https://registry.example/v2/app/manifests/1"
-TOKEN = "https://auth.example/token"
-DIGEST = {"Docker-Content-Digest": "sha256:new", "Content-Type": "application/json"}
+DIGEST = "sha256:" + "a" * 64
+IMAGE = "reg.example/app:1"
+MANIFEST = "https://reg.example/v2/app/manifests/1"
+CHALLENGE = {"WWW-Authenticate": 'Bearer realm="https://auth.example/token?x=1",service="reg"'}
 
 
-def _challenge(realm: str) -> dict[str, str]:
-    return {"WWW-Authenticate": f'Bearer realm="{realm}",service="registry.example"'}
+class FakeSession:
+    """Answers by URL without query; records requests."""
+
+    def __init__(self, **changes) -> None:
+        self.answers = {
+            "https://reg.example/v2/": (401, CHALLENGE, None),
+            "https://auth.example/token": (200, {}, {"token": "secret"}),
+            MANIFEST: (200, {"Docker-Content-Digest": DIGEST}, {}),
+        }
+        self.requests: list = []
+
+    def get(self, url, *, headers, allow_redirects):
+        assert allow_redirects is False
+        self.requests.append((url, headers.copy()))
+        status, response_headers, body = self.answers[str(url.with_query(None))]
+
+        class _Context:
+            async def __aenter__(self):
+                async def read():
+                    return body if isinstance(body, bytes) else json.dumps(body).encode()
+
+                return SimpleNamespace(status=status, headers=response_headers, read=read)
+
+            async def __aexit__(self, *exc):
+                return None
+
+        return _Context()
+
+    @property
+    def urls(self) -> list[str]:
+        return [str(url) for url, _ in self.requests]
 
 
-async def _digest(hass) -> str:
-    session = async_get_clientsession(hass)
-    return (await async_get_remote_digest(session, parse_image_reference(IMAGE)))[0]
+async def test_token_and_digest() -> None:
+    session = FakeSession()
+    assert await async_check_for_update(session, IMAGE, DIGEST) == (False, DIGEST)
+    assert await async_check_for_update(session, IMAGE, "sha256:old") == (True, DIGEST)
+    # The realm's own query is kept.
+    assert dict(session.requests[1][0].query) == {
+        "x": "1", "scope": "repository:app:pull", "service": "reg",
+    }
+    assert session.requests[2][1]["Authorization"] == "Bearer secret"
 
 
-def _requested(aioclient_mock) -> list[str]:
-    return [str(call[1]) for call in aioclient_mock.mock_calls]
+async def test_redirect_to_other_host_without_token() -> None:
+    session = FakeSession()
+    session.answers["https://cdn.example/m"] = session.answers[MANIFEST]
+    session.answers[MANIFEST] = (307, {"Location": "https://cdn.example/m?sig=2"}, b"")
+    assert await async_check_for_update(session, IMAGE, DIGEST) == (False, DIGEST)
+    url, headers = session.requests[-1]
+    assert str(url) == "https://cdn.example/m?sig=2"
+    assert "Authorization" not in headers and "Accept" in headers
 
 
-async def test_https_redirect_is_followed_without_token(hass, aioclient_mock) -> None:
-    aioclient_mock.get(PING, status=401, headers=_challenge(TOKEN))
-    aioclient_mock.get(TOKEN, json={"token": "secret"})
-    aioclient_mock.get(MANIFEST, status=307, headers={"Location": "https://cdn.example/m?sig=1"})
-    aioclient_mock.get("https://cdn.example/m?sig=1", json={}, headers=DIGEST)
-
-    assert await _digest(hass) == "sha256:new"
-    registry, cdn = aioclient_mock.mock_calls[-2:]
-    assert registry[3]["Authorization"] == "Bearer secret"
-    assert "Authorization" not in cdn[3]
+async def test_redirect_on_same_host_keeps_token() -> None:
+    session = FakeSession()
+    session.answers["https://reg.example/other"] = session.answers[MANIFEST]
+    session.answers[MANIFEST] = (302, {"Location": "/other"}, b"")
+    assert await async_check_for_update(session, IMAGE, DIGEST) == (False, DIGEST)
+    assert session.requests[-1][1]["Authorization"] == "Bearer secret"
 
 
-async def test_relative_redirect_keeps_token(hass, aioclient_mock) -> None:
-    aioclient_mock.get(PING, status=401, headers=_challenge(TOKEN))
-    aioclient_mock.get(TOKEN, json={"token": "secret"})
-    aioclient_mock.get(MANIFEST, status=302, headers={"Location": "/moved"})
-    aioclient_mock.get("https://registry.example/moved", json={}, headers=DIGEST)
+@pytest.mark.parametrize("source", ["https://reg.example/v2/", "https://auth.example/token", MANIFEST])
+@pytest.mark.parametrize("target", ["http://192.168.1.1/", "//", "file:///etc/passwd", "https://["])
+async def test_redirect_only_to_https(source, target) -> None:
+    session = FakeSession()
+    session.answers[source] = (302, {"Location": target}, b"")
+    assert await async_check_for_update(session, IMAGE, DIGEST) is None
+    assert all(url.startswith("https://") for url in session.urls)
+    assert "192.168" not in str(session.urls)
 
-    assert await _digest(hass) == "sha256:new"
-    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "Bearer secret"
 
-
-@pytest.mark.parametrize("step", ["ping", "realm", "token", "manifest"])
-async def test_plain_http_is_never_requested(hass, aioclient_mock, step) -> None:
-    internal = "http://192.168.1.1/admin"
-    aioclient_mock.get(internal, json={"token": "x"}, headers=DIGEST)
-    redirect = {"status": 302, "headers": {"Location": internal}}
-    realm = internal if step == "realm" else TOKEN
-    aioclient_mock.get(
-        PING, **(redirect if step == "ping" else {"status": 401, "headers": _challenge(realm)})
+async def test_plain_http_realm() -> None:
+    session = FakeSession()
+    session.answers["https://reg.example/v2/"] = (
+        401, {"WWW-Authenticate": 'Bearer realm="http://192.168.1.1/x"'}, b""
     )
-    aioclient_mock.get(TOKEN, **(redirect if step == "token" else {"json": {"token": "x"}}))
-    aioclient_mock.get(MANIFEST, **(redirect if step == "manifest" else {"json": {}, "headers": DIGEST}))
-
-    with pytest.raises(RegistryError, match="non-HTTPS"):
-        await _digest(hass)
-    assert not [url for url in _requested(aioclient_mock) if url.startswith("http://")]
+    assert await async_check_for_update(session, IMAGE, DIGEST) is None
+    assert len(session.requests) == 1
 
 
-@pytest.mark.parametrize("location", [PING, "https://registry.example:bad/"])
-async def test_bad_redirects_mean_not_checkable(hass, aioclient_mock, location) -> None:
-    aioclient_mock.get(PING, status=302, headers={"Location": location})
-    session = async_get_clientsession(hass)
-    assert await async_check_for_update(session, IMAGE, "sha256:old") is None
-    assert len(aioclient_mock.mock_calls) <= 6
+async def test_endless_redirect_and_broken_answer() -> None:
+    session = FakeSession()
+    session.answers[MANIFEST] = (302, {"Location": MANIFEST}, b"")
+    assert await async_check_for_update(session, IMAGE, DIGEST) is None
+    assert session.urls.count(MANIFEST) == 6
+
+    session.answers[MANIFEST] = (200, {"Docker-Content-Digest": DIGEST}, b"<html>")
+    assert await async_check_for_update(session, IMAGE, DIGEST) is None

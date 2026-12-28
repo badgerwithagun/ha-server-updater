@@ -107,3 +107,23 @@ async def test_needrestart_entities_appear_once_installed(hass, servers) -> None
     await hass.data[DOMAIN][entry.entry_id]["apt"].async_refresh()
     await hass.async_block_till_done()
     assert len(hass.states.async_entity_ids("sensor")) == 2
+
+
+async def test_proxmox_latest_version(hass, servers) -> None:
+    """The new Proxmox VE version if pve-manager is updated, else a package count."""
+    fake = FakeServer(proxmox=True)
+    fake.add_upgrade("openssl")
+    entry, _ = await setup_server(hass, servers, host="pve", fake=fake)
+
+    def state():
+        return hass.states.get("update.pve_system_packages")
+
+    assert state().attributes["installed_version"] == "Proxmox VE 9.0.10"
+    assert state().attributes["latest_version"] == "Proxmox VE 9.0.10 (+1 package)"
+    assert state().state == STATE_ON
+
+    fake.add_upgrade("pve-manager", "9.0.10", "9.0.11")
+    await hass.data[DOMAIN][entry.entry_id]["apt"].async_refresh()
+    await hass.async_block_till_done()
+    assert state().attributes["latest_version"] == "Proxmox VE 9.0.11"
+    assert state().state == STATE_ON

@@ -43,3 +43,42 @@ jobs:
       - run: pip install -r requirements_test.txt pyflakes
       - run: python -m pyflakes custom_components/server_updater/*.py tests/*.py
       - run: pytest
+
+  # The PowerShell scripts for Windows Server, over WinRM on real servers.
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      WINRM_USER: ha-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pypsrp==0.10.0 asyncssh==2.21.0
+      - name: Set up WinRM and a local administrator
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $password = "Aa1!$([guid]::NewGuid())"
+          "::add-mask::$password"
+          "WINRM_PASSWORD=$password" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          New-LocalUser $env:WINRM_USER -Password $secure | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-544 -Member $env:WINRM_USER
+          Enable-PSRemoting -SkipNetworkProfileCheck -Force
+          # The setting described in the README.
+          New-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System `
+            LocalAccountTokenFilterPolicy -Value 1 -PropertyType DWord -Force | Out-Null
+          $certificate = New-SelfSignedCertificate -DnsName localhost `
+            -CertStoreLocation Cert:\LocalMachine\My
+          Get-ChildItem WSMan:\localhost\Listener | Where-Object Keys -Contains 'Transport=HTTPS' |
+            Remove-Item -Recurse
+          New-Item WSMan:\localhost\Listener -Transport HTTPS -Address * `
+            -CertificateThumbPrint $certificate.Thumbprint -Force | Out-Null
+          Set-Service wuauserv -StartupType Manual
+      - run: python -X utf8 tests/windows_e2e.py

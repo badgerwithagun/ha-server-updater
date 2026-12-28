@@ -1,12 +1,12 @@
-## Zusammenfassung
+## Summary
 
-<!-- Was ändert dieser PR und warum? -->
+<!-- What does this PR change, and why? -->
 
-## Testplan
+## Test plan
 
 - [ ] `python3 -m py_compile custom_components/server_updater/*.py`
 - [ ] `python3 -m pyflakes custom_components/server_updater/*.py`
-- [ ] `pytest` (siehe CONTRIBUTING.md)
-- [ ] Gegen echten Debian/Ubuntu/Proxmox-VE-Server getestet
-- [ ] `CHANGELOG.md` aktualisiert (falls relevant)
-- [ ] `strings.json` und `translations/*.json` synchron (falls neue Optionen)
+- [ ] `pytest` (see CONTRIBUTING.md)
+- [ ] Tested against a real system (which one?)
+- [ ] `CHANGELOG.md` updated (if relevant)
+- [ ] `strings.json` and `translations/*.json` in sync (if texts changed)

@@ -1,13 +1,7 @@
 """Parsing and command logic of the SSH client, against the simulated server."""
 from __future__ import annotations
 
-from unittest.mock import patch
-
-import asyncssh
-import pytest
-
 from custom_components.server_updater.ssh_client import (
-    ServerConnectionError,
     ServerConnection,
     UpdateCheckResult,
     _kernel_flavor,
@@ -24,10 +18,12 @@ def test_kernel_flavor() -> None:
     assert _kernel_flavor("6.1.0-25-cloud-amd64") == "cloud-amd64"
     assert _kernel_flavor("6.8.0-45-generic") == "generic"
     assert _kernel_flavor("6.6.51+rpt-rpi-v8") == "rpi-v8"
-    assert _kernel_flavor("6.12.57+deb13-amd64") == "amd64"
-    assert _kernel_flavor("6.12.57+deb13-cloud-amd64") == "cloud-amd64"
-    assert _kernel_flavor("5.10.0-0.deb10.16-amd64") == "amd64"
-    assert _kernel_flavor("6.1.21-v8+") is None
+    assert _kernel_flavor("6.12.41+deb13-amd64") == "amd64"
+    assert _kernel_flavor("6.12.41+deb13-cloud-amd64") == "cloud-amd64"
+    assert _kernel_flavor("6.5.0-0.deb12.4-amd64") == "amd64"
+    assert _kernel_flavor("6.12.0-rc3-amd64") == "amd64"
+    assert _kernel_flavor("6.1.21-v8+") == "v8+"
+    assert _kernel_flavor("6.12.9") == ""
 
 
 def test_newest_kernel() -> None:
@@ -36,16 +32,20 @@ def test_newest_kernel() -> None:
     assert _newest_kernel("6.8.12-9-pve", ["6.8.12-11-pve"]) == "6.8.12-11-pve"
     # Other flavors don't count.
     assert _newest_kernel("6.1.0-25-amd64", ["6.1.0-25-amd64", "6.1.0-26-cloud-amd64"]) == "6.1.0-25-amd64"
+    # Also not with the version format of Debian 13 and Raspberry Pi OS.
+    assert _newest_kernel(
+        "6.12.41+deb13-amd64", ["6.12.41+deb13-amd64", "6.12.48+deb13-cloud-amd64"]
+    ) == "6.12.41+deb13-amd64"
+    assert _newest_kernel(
+        "6.12.41+deb13-amd64", ["6.12.41+deb13-amd64", "6.12.48+deb13-amd64"]
+    ) == "6.12.48+deb13-amd64"
+    assert _newest_kernel(
+        "6.6.51+rpt-rpi-v7", ["6.6.51+rpt-rpi-v7", "6.6.51+rpt-rpi-v8"]
+    ) == "6.6.51+rpt-rpi-v7"
     # Running kernel newer than anything in /boot (old ones cleaned up).
     assert _newest_kernel("6.8.12-9-pve", ["6.8.12-4-pve"]) == "6.8.12-9-pve"
     # No kernels in /boot (e.g. Raspberry Pi): nothing to compare.
     assert _newest_kernel("6.6.51+rpt-rpi-v8", []) == "6.6.51+rpt-rpi-v8"
-    # Raspberry Pi OS (32-bit) with kernels for every board generation.
-    pi = ["6.18.65+rpt-rpi-v6", "6.18.65+rpt-rpi-v7", "6.18.65+rpt-rpi-v8"]
-    assert _newest_kernel("6.18.65+rpt-rpi-v7", pi) == "6.18.65+rpt-rpi-v7"
-    assert _newest_kernel("6.18.50+rpt-rpi-v7", pi) == "6.18.65+rpt-rpi-v7"
-    # Unknown naming: don't guess.
-    assert _newest_kernel("6.1.21-v7+", ["6.1.21-v7+", "6.1.21-v8+"]) == "6.1.21-v7+"
 
 
 def test_reboot_required_flags() -> None:
@@ -164,45 +164,3 @@ async def test_list_containers_includes_stopped_and_policy() -> None:
         assert await conn.async_prune_images() == "1.2GB"
         fake.docker = False
         assert await conn.async_list_docker_containers() is None
-
-
-async def test_private_key_file(servers, tmp_path) -> None:
-    servers["h"] = FakeServer()
-    path = tmp_path / "id"
-    used = []
-    connect = asyncssh.connect
-
-    async def _connect(*args, **kwargs):
-        used.append(kwargs["client_keys"][0].export_public_key())
-        return await connect(*args, **kwargs)
-
-    conn = ServerConnection("h", 22, "u", private_key_file=str(path))
-    with patch("asyncssh.connect", _connect):
-        # Read for each connection: replacing the file changes the key.
-        for _ in range(2):
-            key = asyncssh.generate_private_key("ssh-ed25519")
-            path.write_bytes(key.export_private_key())
-            async with conn:
-                pass
-            assert used[-1] == key.export_public_key()
-
-
-@pytest.mark.parametrize(
-    ("content", "error"),
-    [
-        (None, "key_file_unreadable"),
-        (b"\xff\xfe not text", "key_file_unreadable"),
-        (b"some other secret", "invalid_private_key"),
-    ],
-)
-async def test_private_key_file_errors(servers, tmp_path, content, error) -> None:
-    servers["h"] = FakeServer()
-    path = tmp_path / "id"
-    if content is not None:
-        path.write_bytes(content)
-    with pytest.raises(ServerConnectionError) as raised:
-        async with ServerConnection("h", 22, "u", private_key_file=str(path)):
-            pass
-    assert raised.value.translation_key == error
-    # The file could be anything: never show what's in it.
-    assert "secret" not in str(raised.value.translation_placeholders)

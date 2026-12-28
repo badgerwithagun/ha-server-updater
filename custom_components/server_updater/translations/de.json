@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "Was soll hinzugefügt werden?",
+        "menu_options": {
+          "linux": "Linux-Server (Debian, Ubuntu, Proxmox VE)",
+          "windows": "Windows Server",
+          "opnsense": "OPNsense-Firewall"
+        }
+      },
+      "linux": {
         "title": "Server hinzufügen",
         "description": "Verbindungsdaten für den Linux-Server (Debian, Ubuntu oder Proxmox VE). Entweder Passwort oder privater Schlüssel angeben (oder beides, dann wird der Schlüssel bevorzugt).\n\n**Privaten SSH-Schlüssel einfügen**: Auf dem Rechner, der den Schlüssel besitzt, den Inhalt der privaten Schlüsseldatei ausgeben (z. B. `cat ~/.ssh/id_ed25519` oder `cat ~/.ssh/id_rsa`) und **den kompletten Text** in das Feld „Privater Schlüssel“ einfügen — inklusive der ersten Zeile `-----BEGIN ... PRIVATE KEY-----` und der letzten Zeile `-----END ... PRIVATE KEY-----`. Nicht die Datei mit der Endung `.pub` verwenden, das ist der öffentliche Schlüssel. Ist der Schlüssel mit einer Passphrase geschützt, diese im Feld „Passphrase“ eintragen, sonst leer lassen. Der öffentliche Gegenpart muss bereits in `~/.ssh/authorized_keys` des Zielservers für den angegebenen Benutzer hinterlegt sein.",
         "data": {
@@ -11,14 +19,42 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
+          "private_key_file": "Pfad zu einer Schlüsseldatei (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Diesem Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "Datei auf dem Home-Assistant-System, relative Pfade ab dem Konfigurationsordner. Der Schlüssel wird bei jeder Verbindung gelesen und nicht in Home Assistant gespeichert."
+        }
+      },
+      "windows": {
+        "title": "Windows Server hinzufügen",
+        "description": "Sucht und installiert Windows-Updates über WinRM (Windows-Fernverwaltung), das bei Windows Server ab Werk aktiv ist. Auf dem Server muss nichts installiert werden. Unterstützt werden Windows Server 2019, 2022 und 2025, mit und ohne Domäne.\n\nBei einem lokalen Konto, das nicht das eingebaute Konto „Administrator“ ist, ist meist noch eine Einstellung auf dem Server nötig (siehe README).",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "WinRM-Port",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "ssl": "HTTPS verwenden",
+          "verify_ssl": "TLS-Zertifikat prüfen (nur bei HTTPS)"
+        },
+        "data_description": {
+          "port": "Üblich sind 5985 ohne und 5986 mit HTTPS.",
+          "username": "Konto mit Administratorrechten auf dem Server: „Benutzer“ für ein lokales Konto, „DOMÄNE\\Benutzer“ oder „benutzer@domäne“ für ein Domänenkonto."
+        }
+      },
+      "opnsense": {
+        "title": "OPNsense hinzufügen",
+        "description": "Prüft die Firewall auf Updates und installiert sie über die OPNsense-API (HTTPS).\n\nIn OPNsense unter **System → Zugang → Benutzer** einen eigenen Benutzer anlegen, ihm nur das Recht **System: Firmware** geben und für ihn einen API-Schlüssel erzeugen. Schlüssel und Secret stehen in der heruntergeladenen Datei.\n\nNutzt die Firewall ein selbstsigniertes Zertifikat (Standard), die Zertifikatsprüfung abschalten.",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "HTTPS-Port der Weboberfläche",
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
         }
       },
       "reconfigure": {
@@ -31,14 +67,13 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
+          "private_key_file": "Pfad zu einer Schlüsseldatei (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "Datei auf dem Home-Assistant-System, relative Pfade ab dem Konfigurationsordner. Der Schlüssel wird bei jeder Verbindung gelesen und nicht in Home Assistant gespeichert."
         }
       },
       "reauth_confirm": {
@@ -48,25 +83,87 @@
           "username": "Benutzername",
           "password": "SSH-Passwort (optional, falls kein Schlüssel verwendet wird)",
           "private_key": "Privater SSH-Schlüssel (optional, falls kein Passwort verwendet wird)",
-          "private_key_file": "Datei mit privatem Schlüssel (statt den Schlüssel einzufügen)",
+          "private_key_file": "Pfad zu einer Schlüsseldatei (statt den Schlüssel einzufügen)",
           "private_key_passphrase": "Passphrase des Schlüssels (nur falls vorhanden)",
           "use_sudo": "Befehle mit sudo ausführen",
-          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)",
-          "accept_new_host_key": "Neuen Hostschlüssel vertrauen (Fingerabdruck geprüft)"
+          "sudo_password": "Sudo-Passwort (leer lassen bei NOPASSWD oder root-Login)"
         },
         "data_description": {
-          "private_key_file": "Pfad auf dem Home-Assistant-Server, relativ zu dessen Konfigurationsordner, z. B. `ssh/id_ed25519`. Der Schlüssel wird für jede Verbindung von dort gelesen und nicht in Home Assistant gespeichert."
+          "private_key_file": "Datei auf dem Home-Assistant-System, relative Pfade ab dem Konfigurationsordner. Der Schlüssel wird bei jeder Verbindung gelesen und nicht in Home Assistant gespeichert."
+        }
+      },
+      "new_host_key": {
+        "title": "Server bestätigen",
+        "description": "**{host}** meldet sich mit diesem SSH-Hostschlüssel:\n\n`{fingerprint}`\n\nZum Vergleich auf dem Server ausführen:\n\n`{command}`\n\nDie Zugangsdaten werden erst nach der Bestätigung gesendet.",
+        "data": {
+          "accept_new_host_key": "Der Fingerabdruck stimmt, diesem Server vertrauen"
+        }
+      },
+      "changed_host_key": {
+        "title": "Anderer Hostschlüssel",
+        "description": "**Achtung:** **{host}** meldet sich mit einem anderen SSH-Hostschlüssel als bisher:\n\n`{fingerprint}`\n\nDas ist normal, wenn der Server neu installiert wurde oder die Adresse jetzt zu einem anderen Server gehört. Sonst könnte jemand die Verbindung abfangen.\n\nZum Vergleich auf dem Server ausführen:\n\n`{command}`\n\nDie Zugangsdaten werden erst nach der Bestätigung gesendet.",
+        "data": {
+          "accept_new_host_key": "Der Fingerabdruck stimmt, diesem Server vertrauen"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "{name} neu konfigurieren",
+        "description": "Adresse oder API-Zugang ändern. **Leere Felder für Schlüssel und Secret behalten die gespeicherten Werte.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "HTTPS-Port der Weboberfläche",
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "{name}: Anmeldung erneuern",
+        "description": "OPNsense hat die Anmeldung abgelehnt. API-Schlüssel und Secret sowie das Recht **System: Firmware** prüfen. **Leere Felder behalten die gespeicherten Werte.**",
+        "data": {
+          "api_key": "API-Schlüssel (key)",
+          "api_secret": "API-Secret (secret)",
+          "verify_ssl": "TLS-Zertifikat prüfen"
+        }
+      },
+      "reconfigure_windows": {
+        "title": "{name} neu konfigurieren",
+        "description": "Adresse oder Zugangsdaten ändern. **Passwort leer lassen, um das gespeicherte zu behalten.**",
+        "data": {
+          "name": "Name",
+          "host": "Host / IP-Adresse",
+          "port": "WinRM-Port",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "ssl": "HTTPS verwenden",
+          "verify_ssl": "TLS-Zertifikat prüfen (nur bei HTTPS)"
+        },
+        "data_description": {
+          "port": "Üblich sind 5985 ohne und 5986 mit HTTPS.",
+          "username": "Konto mit Administratorrechten auf dem Server: „Benutzer“ für ein lokales Konto, „DOMÄNE\\Benutzer“ oder „benutzer@domäne“ für ein Domänenkonto."
+        }
+      },
+      "reauth_windows": {
+        "title": "{name}: Anmeldung erneuern",
+        "description": "Der Server hat die Anmeldung abgelehnt, oder dem Konto fehlen Administratorrechte. **Ein leeres Passwort behält das gespeicherte bei.**",
+        "data": {
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "username": "Konto mit Administratorrechten auf dem Server: „Benutzer“ für ein lokales Konto, „DOMÄNE\\Benutzer“ oder „benutzer@domäne“ für ein Domänenkonto."
         }
       }
     },
     "error": {
       "cannot_connect": "Verbindung fehlgeschlagen: {error}",
       "auth_required": "Bitte ein Passwort, einen privaten Schlüssel oder eine Schlüsseldatei angeben.",
+      "key_and_key_file": "Bitte den Schlüssel entweder einfügen oder den Pfad zur Datei angeben, nicht beides.",
+      "host_key_not_accepted": "Bitte den Fingerabdruck vergleichen und bestätigen. Stimmt er nicht überein, den Dialog schließen.",
       "invalid_auth": "Anmeldung abgelehnt: {error}",
-      "host_key_unconfirmed": "Der SSH-Hostschlüssel dieses Servers ist noch nicht bekannt. Fingerabdruck: {fingerprint}. Es wurden noch keine Zugangsdaten übertragen. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. dem passenden Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Diesem Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
-      "host_key_changed": "Der SSH-Hostschlüssel des Servers hat sich geändert. Neuer Fingerabdruck: {fingerprint}. Bitte auf dem Server mit `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (bzw. passender Schlüsseltyp) vergleichen und nur bei Übereinstimmung „Neuen Hostschlüssel vertrauen“ ankreuzen und erneut absenden.",
       "already_configured": "Ein anderer Eintrag nutzt bereits diesen Host, Port und Benutzer.",
-      "key_and_key_file": "Bitte entweder einen privaten Schlüssel einfügen oder eine Schlüsseldatei angeben, nicht beides."
+      "winrm_port_mismatch": "Der Port passt nicht: 5985 ist ohne HTTPS, 5986 mit HTTPS."
     },
     "abort": {
       "already_configured": "Dieser Server ist bereits konfiguriert.",
@@ -124,6 +221,12 @@
     "update": {
       "system": {
         "name": "Systempakete"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "windows": {
+        "name": "Windows-Updates"
       }
     },
     "sensor": {
@@ -164,7 +267,7 @@
       "fields": {
         "servers": {
           "name": "Server",
-          "description": "Zu wartende Server. Leer = alle Server."
+          "description": "Zu wartende Server. Leer = alle Linux-Server. Windows-Server müssen ausgewählt werden, OPNsense wird nicht unterstützt."
         },
         "reboot": {
           "name": "Neustart",
@@ -208,7 +311,7 @@
       "message": "Ungültiger privater Schlüssel ({error}). Bitte den vollständigen Inhalt der privaten Schlüsseldatei einfügen, inklusive der -----BEGIN...-----/-----END...----- Zeilen."
     },
     "key_file_unreadable": {
-      "message": "Datei mit privatem Schlüssel {path} nicht lesbar: {error}"
+      "message": "Schlüsseldatei {path} ist nicht lesbar: {error}"
     },
     "invalid_stored_host_key": {
       "message": "Gespeicherter Hostschlüssel für {host} ist ungültig ({error})"
@@ -229,16 +332,22 @@
       "message": "„{command}“ fehlgeschlagen: {error}"
     },
     "sudo_check_failed": {
-      "message": "Der Benutzer darf apt-get nicht per sudo ausführen. Bitte Sudo-Passwort bzw. sudoers-Eintrag (NOPASSWD) prüfen."
+      "message": "Sudo-Prüfung fehlgeschlagen. Bitte das Sudo-Passwort oder die NOPASSWD-Regel für apt-get prüfen (siehe README)."
     },
     "package_download_failed": {
       "message": "Paketquelle liefert einzelne Pakete nicht aus (vermutlich wird der Mirror gerade synchronisiert), auch nach erneutem apt-get update. Es wurde nichts installiert, bitte später erneut versuchen. Details: {error}"
     },
+    "upgrade_already_running": {
+      "message": "Auf {host} läuft bereits ein Upgrade, das nicht von hier gestartet wurde. Bitte später erneut versuchen."
+    },
     "upgrade_interrupted": {
-      "message": "Das Update auf {server} endete ohne Ergebnis, z. B. weil der Server neu gestartet wurde. Bitte den Server prüfen."
+      "message": "Das Upgrade auf {host} wurde unterbrochen, bevor es fertig war, z. B. durch einen Neustart des Servers. Bitte auf dem Server `sudo dpkg --configure -a` ausführen und das Update danach erneut starten."
+    },
+    "upgrade_connection_lost": {
+      "message": "Die Verbindung zu {host} ist während des Upgrades abgebrochen. Es läuft dort weiter, das Ergebnis folgt, sobald der Server wieder erreichbar ist."
     },
     "upgrade_still_running": {
-      "message": "Das Update auf {server} läuft nach zwei Stunden noch. Es wurde nicht abgebrochen; bitte den Server prüfen."
+      "message": "Das Upgrade auf {host} ist ungewöhnlich lange nicht fertig geworden und läuft weiter. Das Ergebnis folgt bei einer der nächsten Prüfungen."
     },
     "docker_inspect_unreadable": {
       "message": "Antwort von 'docker inspect' nicht lesbar: {error}"
@@ -326,6 +435,78 @@
     },
     "release_notes_header": {
       "message": "| Paket | Installiert | Neu |"
+    },
+    "opnsense_key_rejected": {
+      "message": "{host} hat den API-Schlüssel oder das Secret abgelehnt"
+    },
+    "opnsense_privilege_missing": {
+      "message": "Dem API-Benutzer auf {host} fehlt das Recht „System: Firmware“"
+    },
+    "opnsense_http_status": {
+      "message": "{host} antwortet mit HTTP {status}"
+    },
+    "opnsense_certificate_untrusted": {
+      "message": "Dem TLS-Zertifikat von {host} wird nicht vertraut. Bei einem selbstsignierten Zertifikat die Zertifikatsprüfung abschalten."
+    },
+    "opnsense_no_firmware_info": {
+      "message": "{host} liefert keine OPNsense-Firmware-Informationen"
+    },
+    "opnsense_check_failed": {
+      "message": "Update-Prüfung auf OPNsense fehlgeschlagen: {error}"
+    },
+    "opnsense_update_not_started": {
+      "message": "{host} hat das Update nicht gestartet"
+    },
+    "opnsense_update_incomplete": {
+      "message": "OPNsense konnte das Update nicht vollständig installieren. Ende des Protokolls: {log}"
+    },
+    "opnsense_update_timeout": {
+      "message": "Zeitüberschreitung beim Update von {host}"
+    },
+    "opnsense_no_maintenance": {
+      "message": "Die Wartungsaktion unterstützt keine OPNsense-Firewalls. Updates stattdessen mit der Aktion update.install installieren."
+    },
+    "opnsense_reboots": {
+      "message": "Die Firewall startet nach der Installation automatisch neu."
+    },
+    "opnsense_reboot_warning": {
+      "message": "**Achtung: Die Firewall startet nach der Installation automatisch neu, die Internetverbindung ist so lange unterbrochen.**"
+    },
+    "version_one_update": {
+      "message": "{version} (+{count} Update)"
+    },
+    "version_updates": {
+      "message": "{version} (+{count} Updates)"
+    },
+    "reboot_reason_windows": {
+      "message": "Windows meldet einen ausstehenden Neustart"
+    },
+    "windows_login_rejected": {
+      "message": "{host} hat die Anmeldung als {username} abgelehnt. Stimmen Name und Passwort, fehlt bei einem lokalen Konto meist die Einstellung LocalAccountTokenFilterPolicy (siehe README)."
+    },
+    "windows_not_admin": {
+      "message": "{username} hat auf {host} keine Administratorrechte. Bei einem lokalen Konto fehlt meist die Einstellung LocalAccountTokenFilterPolicy (siehe README)."
+    },
+    "windows_certificate_untrusted": {
+      "message": "Dem TLS-Zertifikat von {host} wird nicht vertraut: {error}. Bei einem selbstsignierten Zertifikat die Zertifikatsprüfung abschalten."
+    },
+    "windows_search_failed": {
+      "message": "Die Suche nach Windows-Updates auf {host} ist fehlgeschlagen: {error}"
+    },
+    "windows_task_failed": {
+      "message": "Die geplante Aufgabe zum Installieren der Updates auf {host} ließ sich nicht starten: {error}"
+    },
+    "windows_reboot_first": {
+      "message": "{host} muss neu gestartet werden, bevor weitere Updates installiert werden können."
+    },
+    "windows_install_failed": {
+      "message": "Windows konnte die Updates nicht installieren: {error}"
+    },
+    "windows_updates_failed": {
+      "message": "Diese Updates ließen sich nicht installieren: {updates}"
+    },
+    "windows_update_interrupted": {
+      "message": "Die Installation der Updates auf {host} wurde unterbrochen, z. B. durch einen Neustart des Servers. Bitte das Update erneut starten."
     }
   }
 }

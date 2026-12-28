@@ -9,6 +9,7 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.server_updater.const import DOMAIN
+from custom_components.server_updater.texts import async_text
 
 from .conftest import notifications, setup_server
 from .fake_server import FakeServer
@@ -35,13 +36,35 @@ def test_no_apostrophe_next_to_placeholder(file) -> None:
     assert not re.findall(r"'[{}]", (COMPONENT / file).read_text(encoding="utf-8"))
 
 
+def test_same_texts_in_both_languages() -> None:
+    """Covers everything else too: setup, options, entity names, actions, repairs."""
+
+    def paths(value, prefix=()):
+        if not isinstance(value, dict):
+            return {prefix}
+        return {path for key, item in value.items() for path in paths(item, (*prefix, key))}
+
+    german, english, strings = (
+        json.loads((COMPONENT / file).read_text(encoding="utf-8"))
+        for file in ("translations/de.json", "translations/en.json", "strings.json")
+    )
+    assert paths(german) == paths(english)
+    assert strings == english
+
+
+def test_no_german_in_the_code() -> None:
+    """User-visible text belongs into the translations, in both languages."""
+    for path in COMPONENT.glob("*.py"):
+        assert not re.findall(r"[äöüßÄÖÜ„]", path.read_text(encoding="utf-8")), path.name
+
+
 def test_every_text_exists() -> None:
     source = "\n".join(path.read_text(encoding="utf-8") for path in COMPONENT.glob("*.py"))
     used = set(
         re.findall(
             r'(?:raise Server\w+Error|return ServerUpdaterError)\(\s*"(\w+)"'
             r'|async_text\(\s*(?:self\.)?hass,\s*"(\w+)"'
-            r'|translation_key="(\w+)",\s*translation_placeholders',
+            r'|translation_domain=DOMAIN,\s*translation_key="(\w+)"',
             source,
         )
     )
@@ -63,7 +86,7 @@ async def test_configured_language(
     hass.config.language = language
     fake = FakeServer()
     fake.add_upgrade("openssl")
-    fake.failures["dist-upgrade"] = (100, "dpkg broken")
+    fake.upgrade_error = "dpkg broken"
     entry, _ = await setup_server(hass, servers, fake=fake)
 
     state = hass.states.async_all("update")[0]
@@ -81,3 +104,19 @@ async def test_configured_language(
     message = next(iter(notifications(hass).values()))["message"]
     assert message.startswith(notification)
     assert error in message
+
+
+async def test_text_while_new_language_is_still_loading(hass, servers) -> None:
+    await setup_server(hass, servers)
+    # Never loaded: the test harness keeps loaded languages across tests.
+    hass.config.language = "xx"
+    assert async_text(hass, "server_unreachable", error="x") == "Server not reachable: x"
+    assert async_text(hass, "no_such_text", error="x") == "no_such_text x"
+
+
+async def test_remote_output_is_not_interpreted(hass, servers) -> None:
+    """Braces in a server's output must not be treated as placeholders."""
+    await setup_server(hass, servers)
+    output = "{0.__class__} {command} %s"
+    text = async_text(hass, "command_failed", command="x", error=output)
+    assert text.endswith(output)
