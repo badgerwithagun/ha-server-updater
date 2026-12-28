@@ -163,7 +163,8 @@
       "host_key_not_accepted": "Please compare and confirm the fingerprint. If it doesn't match, close this dialog.",
       "invalid_auth": "Login rejected: {error}",
       "already_configured": "Another entry already uses this host, port and user.",
-      "winrm_port_mismatch": "The port doesn’t match: 5985 is without HTTPS, 5986 with HTTPS."
+      "winrm_port_mismatch": "The port doesn’t match: 5985 is without HTTPS, 5986 with HTTPS.",
+      "unsupported_system": "Not supported: {error}"
     },
     "abort": {
       "already_configured": "This server is already configured.",
@@ -258,6 +259,10 @@
           "reboot_failed": "Reboot failed: {error}"
         }
       }
+    },
+    "unsupported_system": {
+      "title": "{name}: system not supported",
+      "description": "**{name}** now runs {system}, which has no `apt-get`, so its updates can’t be checked. Server Updater supports apt-based systems: Debian, Ubuntu, Proxmox VE and derivatives such as Raspberry Pi OS.\n\nIf the server was reinstalled with another system, remove this entry. The notice disappears by itself once a check succeeds again."
     }
   },
   "services": {
@@ -507,6 +512,9 @@
     },
     "windows_update_interrupted": {
       "message": "Installing the updates on {host} was interrupted, e.g. by a restart of the server. Please start the update again."
+    },
+    "unsupported_system": {
+      "message": "{host} runs {system}, which has no apt-get. Server Updater supports apt-based systems: Debian, Ubuntu, Proxmox VE and derivatives such as Raspberry Pi OS."
     }
   }
 }

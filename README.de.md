@@ -672,7 +672,11 @@ in der Gruppe `docker`. Beides kommt vollem Root-Zugriff gleich.
 ## Voraussetzungen auf dem Zielserver
 
 - Debian, Ubuntu oder Proxmox VE (apt-basiert); siehe auch
-  [Windows Server](#windows-server) und [OPNsense](#opnsense)
+  [Windows Server](#windows-server) und [OPNsense](#opnsense). Ableger mit
+  `apt-get` wie Raspberry Pi OS funktionieren ebenfalls. Server ohne `apt-get`
+  lassen sich nicht hinzufügen; verliert ein Server es später (z. B. mit einer
+  anderen Distribution neu installiert), schlagen seine Prüfungen fehl und unter
+  Einstellungen > Reparaturen erscheint ein Hinweis.
 - Erreichbarer SSH-Server
 - `sudo` installiert, sofern `use_sudo` aktiv ist
 - Optional für Docker-Container-Updates: Docker installiert und per SSH

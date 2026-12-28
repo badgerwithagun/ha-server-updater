@@ -150,12 +150,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data = hass.data[DOMAIN].pop(entry.entry_id, None)
         if data is not None:
             ir.async_delete_issue(hass, DOMAIN, data["apt"].reboot_issue_id)
+            ir.async_delete_issue(hass, DOMAIN, data["apt"].unsupported_issue_id)
     return unload_ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Clean up a removed server's repair issue."""
+    """Clean up a removed server's repair issues."""
     ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
+    ir.async_delete_issue(hass, DOMAIN, f"unsupported_system_{entry.entry_id}")
 
 
 def _async_remove_legacy_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:

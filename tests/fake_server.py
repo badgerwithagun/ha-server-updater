@@ -84,6 +84,8 @@ class FakeServer:
         self.upgrade_error: str | None = None
         # The systemd unit for upgrades: None, "running", "done" or "failed".
         self.systemd = True
+        # False for a system without apt, e.g. Fedora.
+        self.apt = True
         self.unit: str | None = None
         # How often its state is asked for while it still runs.
         self.upgrade_checks = 0
@@ -122,6 +124,8 @@ class FakeServer:
         for pattern, (status, stderr) in self.failures.items():
             if re.search(pattern, command):
                 return _result(status, "", stderr)
+        if not self.apt and re.match(r"apt(-get)? ", command):
+            return _result(127, "", f"sh: 1: {command.split()[0]}: not found")
         for pattern, handler in self._handlers():
             match = re.fullmatch(pattern, command, re.S)
             if match:
@@ -131,6 +135,8 @@ class FakeServer:
     def _handlers(self):
         return [
             (r"apt-get --version", lambda m: _ok("apt 3.0.3 (amd64)")),
+            (r"command -v apt-get >/dev/null && echo yes \|\| echo no",
+             lambda m: _ok("yes" if self.apt else "no")),
             (r"cat /etc/os-release", lambda m: _ok(self.os_release)),
             (r"pveversion 2>/dev/null \|\| true", lambda m: _ok(self.pve_version if self.proxmox else "")),
             (r"cat /etc/debian_version 2>/dev/null \|\| true", lambda m: _ok(self.debian_version)),
