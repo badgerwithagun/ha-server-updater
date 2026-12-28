@@ -222,7 +222,8 @@ async def test_compose_labels_dropped_when_creating_image_unreadable(hass, serve
 
 
 async def test_creating_image_inspected_once_when_tag_matches(hass, servers, registry) -> None:
-    await setup_server(hass, servers, fake=(fake := _docker_server()))
+    fake = _docker_server()
+    await setup_server(hass, servers, fake=fake)
     caddy = fake.containers[0]
     assert len(fake.commands_matching(r"docker image inspect caddy:2$")) == 1
     assert not fake.commands_matching(rf"docker image inspect {caddy.image_id}")
