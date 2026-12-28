@@ -102,6 +102,9 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
         self._cancel_delayed_refresh: Callable[[], None] | None = None
         self._reboot_requested: datetime | None = None
         self._reboot_deadline: datetime | None = None
+        # Set for the check during setup, so that apt-get update doesn't hold
+        # up Home Assistant's start; a full check follows once it has started.
+        self.skip_apt_cache_refresh = False
         entry.async_on_unload(self._async_cancel_delayed_refresh)
 
     @property
@@ -133,9 +136,8 @@ class ServerUpdaterCoordinator(DataUpdateCoordinator[UpdateCheckResult]):
             private_key_passphrase=data.get(CONF_PRIVATE_KEY_PASSPHRASE),
             use_sudo=data.get(CONF_USE_SUDO, DEFAULT_USE_SUDO),
             sudo_password=data.get(CONF_SUDO_PASSWORD),
-            refresh_apt_cache=self.entry.options.get(
-                CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE
-            ),
+            refresh_apt_cache=not self.skip_apt_cache_refresh
+            and self.entry.options.get(CONF_REFRESH_APT_CACHE, DEFAULT_REFRESH_APT_CACHE),
             host_key=data.get(CONF_HOST_KEY),
             on_host_key_learned=self._async_pin_host_key,
             private_key_file=key_file_path(self.hass, data),

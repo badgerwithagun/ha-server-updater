@@ -614,7 +614,9 @@ konfigurieren“ auf dieselbe Weise nach.
 
 Über die Optionen des jeweiligen Config Entry lassen sich das Abfrageintervall
 (Standard: 6 Stunden) und ob vor jeder Prüfung `apt-get update` ausgeführt
-werden soll, anpassen.
+werden soll, anpassen. Beim Start von Home Assistant lässt die erste Prüfung
+`apt-get update` und die Docker-Suche aus, damit sich der Start nicht
+verzögert; beides folgt im Hintergrund, sobald Home Assistant gestartet ist.
 
 ## Sudo-Konfiguration
 

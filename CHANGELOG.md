@@ -6,6 +6,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster Home Assistant start**: while Home Assistant starts, each server's
+  first check leaves out `apt-get update` and the Docker scan with its registry
+  lookups, which Home Assistant would otherwise wait for. The Docker scan runs in
+  the background right away, and a full check with `apt-get update` follows once
+  Home Assistant has started. Servers added or reloaded later are checked fully
+  during setup, as before.
+
 ### Fixed
 
 - **Systems without apt** (e.g. Fedora, Arch Linux, Alpine) always seemed up to
