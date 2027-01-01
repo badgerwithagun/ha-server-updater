@@ -581,8 +581,8 @@ another server), reauthentication and "Reconfigure" ask in the same way.
 In the options of each config entry you can change the polling interval
 (default: 6 hours) and whether `apt-get update` runs before each check.
 While Home Assistant starts, the first check skips `apt-get update` and the
-Docker scan, so that the start isn't held up; both follow in the background
-once Home Assistant has started.
+Docker scan, so that the start isn't held up. The Docker scan then runs in the
+background, and a full check follows once Home Assistant has started.
 
 ## Sudo configuration
 

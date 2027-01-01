@@ -616,7 +616,8 @@ konfigurieren“ auf dieselbe Weise nach.
 (Standard: 6 Stunden) und ob vor jeder Prüfung `apt-get update` ausgeführt
 werden soll, anpassen. Beim Start von Home Assistant lässt die erste Prüfung
 `apt-get update` und die Docker-Suche aus, damit sich der Start nicht
-verzögert; beides folgt im Hintergrund, sobald Home Assistant gestartet ist.
+verzögert. Die Docker-Suche läuft dann im Hintergrund, und eine vollständige
+Prüfung folgt, sobald Home Assistant gestartet ist.
 
 ## Sudo-Konfiguration
 

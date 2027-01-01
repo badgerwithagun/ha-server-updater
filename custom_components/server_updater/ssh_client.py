@@ -22,7 +22,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     APT_FETCH_RETRY_DELAY,
     COMMAND_TIMEOUT,
+    COMPOSE_CONFIG_FILES_LABEL,
     COMPOSE_LABEL_PREFIX,
+    COMPOSE_WORKING_DIR_LABEL,
     CONNECT_TIMEOUT,
     CONTAINER_RESTART_TIMEOUT,
     DOMAIN,
@@ -960,6 +962,10 @@ class ServerConnection:
             # creating image's label was inherited and is dropped. The image is
             # looked up by ID: the tag in Config.Image may now name a newer
             # image. If it can't be read, every Compose label is dropped.
+            # "docker compose build" labels images with the project and service
+            # too, so those may be equal although Compose set them. It never
+            # puts the paths there: if they are the container's own, it was
+            # started by Compose and keeps all of its labels.
             image_id = entry.get("Image") or ""
             if image_id and image_id not in image_cache:
                 # Usually the tag still names the creating image: reuse it.
@@ -969,15 +975,21 @@ class ServerConnection:
                     else await self._async_inspect_docker_image(image_id)
                 )
             creating_image = image_cache.get(image_id) or {}
-            creating_labels = creating_image.get("labels")
+            creating_labels = creating_image.get("labels") or {}
+            started_by_compose = bool(creating_image) and all(
+                container_labels.get(key) and container_labels[key] != creating_labels.get(key)
+                for key in (COMPOSE_CONFIG_FILES_LABEL, COMPOSE_WORKING_DIR_LABEL)
+            )
             labels = {
                 key: value
                 for key, value in info.get("labels", {}).items()
                 if not key.startswith(COMPOSE_LABEL_PREFIX)
             }
             for key, value in container_labels.items():
-                if key.startswith(COMPOSE_LABEL_PREFIX) and (
-                    not creating_image or creating_labels.get(key) == value
+                if (
+                    key.startswith(COMPOSE_LABEL_PREFIX)
+                    and not started_by_compose
+                    and (not creating_image or creating_labels.get(key) == value)
                 ):
                     continue
                 labels[key] = value

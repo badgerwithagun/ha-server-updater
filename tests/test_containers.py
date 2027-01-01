@@ -205,6 +205,40 @@ async def test_compose_labels_set_by_compose_kept(hass, servers, registry) -> No
     assert status.compose_installable
 
 
+async def test_compose_service_kept_for_image_built_by_compose(hass, servers, registry) -> None:
+    # "docker compose build" labels the image with the project and service, so
+    # they equal the container's own if both have the same names.
+    fake = _docker_server()
+    caddy = fake.containers[0]
+    caddy.image_labels = {
+        "com.docker.compose.project": "caddy",
+        "com.docker.compose.service": caddy.labels["com.docker.compose.service"],
+    }
+    registry["caddy:2"] = "sha256:" + "b" * 64
+    await setup_server(hass, servers, fake=fake)
+
+    status = next(iter(hass.data[DOMAIN].values()))["docker"].containers["caddy"]
+    assert status.compose_service == caddy.labels["com.docker.compose.service"]
+    assert status.compose_installable
+
+
+@pytest.mark.parametrize("inherited", ["config_files", "working_dir"])
+async def test_compose_labels_ignored_if_one_path_is_inherited(
+    hass, servers, registry, inherited
+) -> None:
+    fake = _docker_server()
+    caddy = fake.containers[0]
+    caddy.image_labels = {
+        key: caddy.labels[key]
+        for key in ("com.docker.compose.service", f"com.docker.compose.project.{inherited}")
+    }
+    registry["caddy:2"] = "sha256:" + "b" * 64
+    await setup_server(hass, servers, fake=fake)
+
+    status = next(iter(hass.data[DOMAIN].values()))["docker"].containers["caddy"]
+    assert not status.compose_installable
+
+
 async def test_compose_labels_dropped_when_creating_image_unreadable(hass, servers, registry) -> None:
     # The tag now names a newer image and the creating image can't be read:
     # inherited and real Compose labels can't be told apart, so all are dropped.
